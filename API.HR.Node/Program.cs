@@ -24,6 +24,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.OpenApi;
@@ -213,9 +214,21 @@ builder.Services.AddHttpClient<API.HR.Node.Services.Canva.ICanvaService, API.HR.
 builder.Services.AddSingleton<IAuthorizationHandler, PermissionAuthorizationHandler>();
 builder.Services.AddScoped<IClaimsTransformation, DatabaseClaimsTransformation>();
 builder.Services.AddScoped<IUserClaimsPrincipalFactory<ApplicationUser>, ApplicationUserClaimsPrincipalFactory>();
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost;
+    options.KnownIPNetworks.Clear();
+    options.KnownProxies.Clear();
+});
+
+builder.Services.Configure<CookiePolicyOptions>(options =>
+{
+    options.MinimumSameSitePolicy = SameSiteMode.Unspecified;
+});
 builder.Services.AddAntiforgery(options =>
 {
     options.HeaderName = "RequestVerificationToken";
+    options.Cookie.SameSite = SameSiteMode.Unspecified;
 });
 
 // General Workflow Engine DI Registrations
@@ -338,6 +351,45 @@ if (!string.IsNullOrEmpty(msClientId) && !string.IsNullOrEmpty(msClientSecret))
     {
         options.ClientId = msClientId;
         options.ClientSecret = msClientSecret;
+        options.CorrelationCookie.SameSite = SameSiteMode.Lax;
+        options.CorrelationCookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+        options.Events.OnRedirectToAuthorizationEndpoint = context =>
+        {
+            var redirectUri = context.RedirectUri;
+            if (context.Properties.Items.ContainsKey("reauth_popup") &&
+                !redirectUri.Contains("prompt=", StringComparison.OrdinalIgnoreCase))
+            {
+                redirectUri += (redirectUri.Contains('?') ? "&" : "?") + "prompt=login";
+            }
+            context.Response.Redirect(redirectUri);
+            return Task.CompletedTask;
+        };
+        options.Events.OnRemoteFailure = async context =>
+        {
+            var logger = context.HttpContext.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("MicrosoftAuth");
+            logger.LogError(context.Failure, "Microsoft OAuth callback failed on {Scheme}://{Host}{Path}",
+                context.Request.Scheme, context.Request.Host, context.Request.Path);
+
+            if (context.Properties?.Items.ContainsKey("reauth_popup") == true)
+            {
+                context.Response.ContentType = "text/html; charset=utf-8";
+                await context.Response.WriteAsync("""
+                    <!DOCTYPE html>
+                    <html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>فشل التحقق</title></head>
+                    <body><script>
+                    if (window.opener) {
+                        window.opener.postMessage({ type: 'hr-ms-reauth', success: false, error: 'تعذّر إكمال التحقق عبر Microsoft. يرجى المحاولة مرة أخرى.' }, window.location.origin);
+                    }
+                    window.close();
+                    </script></body></html>
+                    """);
+                context.HandleResponse();
+                return;
+            }
+
+            context.Response.Redirect("/Account/Login?error=microsoft_auth_failed");
+            context.HandleResponse();
+        };
     });
 }
 
@@ -504,6 +556,7 @@ builder.Services.Configure<SecurityStampValidatorOptions>(options =>
 
 builder.Services.ConfigureApplicationCookie(options =>
 {
+    options.Cookie.SameSite = SameSiteMode.Unspecified;
     options.Events.OnRedirectToLogin = context =>
     {
         if (context.Request.Path.StartsWithSegments("/api"))
@@ -563,6 +616,8 @@ var app = builder.Build();
 await StartupSeeder.RunAsync(app);
 
 // Configure the HTTP request pipeline.
+app.UseForwardedHeaders();
+
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
@@ -614,6 +669,7 @@ app.UseWhen(
     branch => branch.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true));
 
 app.UseHttpsRedirection();
+app.UseCookiePolicy();
 app.UseAntiforgery();
 
 var staticFileProvider = new Microsoft.AspNetCore.StaticFiles.FileExtensionContentTypeProvider();

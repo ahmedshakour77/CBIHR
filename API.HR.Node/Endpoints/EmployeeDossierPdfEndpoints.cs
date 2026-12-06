@@ -37,6 +37,14 @@ public static class EmployeeDossierPdfEndpoints
         return endpoints;
     }
 
+    private static bool CanExportDossierPdf(ClaimsPrincipal user) =>
+        PermissionResolver.IsAdmin(user) ||
+        StaffRoles.All.Any(user.IsInRole) ||
+        user.HasPermission(Permissions.EmployeesView) ||
+        user.HasPermission(Permissions.EmployeesEdit) ||
+        user.HasPermission(Permissions.DashboardView) ||
+        user.HasPermission(Permissions.ReportsView);
+
     private static async Task<IResult> GetMyDossierPdf(
         IEmployeeDossierPdfService pdfService,
         UserManager<ApplicationUser> userManager,
@@ -47,9 +55,9 @@ public static class EmployeeDossierPdfEndpoints
         if (user.Identity is not { IsAuthenticated: true })
             return Results.Unauthorized();
 
-        if (!PermissionResolver.IsAdmin(user))
+        if (!CanExportDossierPdf(user))
         {
-            return Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "Forbidden", detail: "تنزيل الملف الوظيفي (PDF) متاح لمسؤول النظام (Admin) فقط.");
+            return Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "Forbidden", detail: "تنزيل الملف الوظيفي (PDF) متاح للأدوار الإدارية فقط وغير متاح لدور الموظف.");
         }
 
         var claimEmpId = user.FindFirst("employee_id")?.Value;
@@ -78,9 +86,9 @@ public static class EmployeeDossierPdfEndpoints
         if (user.Identity is not { IsAuthenticated: true })
             return Results.Unauthorized();
 
-        if (!PermissionResolver.IsAdmin(user))
+        if (!CanExportDossierPdf(user))
         {
-            return Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "Forbidden", detail: "تنزيل الملف الوظيفي (PDF) متاح لمسؤول النظام (Admin) فقط.");
+            return Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "Forbidden", detail: "تنزيل الملف الوظيفي (PDF) متاح للأدوار الإدارية فقط وغير متاح لدور الموظف.");
         }
 
         var baseUrl = $"{httpContext.Request.Scheme}://{httpContext.Request.Host}{httpContext.Request.PathBase}";

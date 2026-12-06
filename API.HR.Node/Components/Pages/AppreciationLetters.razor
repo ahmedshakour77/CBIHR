@@ -4,7 +4,10 @@
 @implements IDisposable
 @using System.Globalization
 @using API.HR.Node.Services.ProfilePhotos
+@using API.HR.Node.Services.Pdf
 @using API.HR.Node.Security
+@using ClosedXML.Excel
+@using QuestPDF.Fluent
 @attribute [Authorize(Policy = Permissions.AppreciationLettersView)]
 
 @inject IServiceScopeFactory ScopeFactory
@@ -12,9 +15,10 @@
 @inject AuthenticationStateProvider AuthStateProvider
 @inject NavigationManager Nav
 @inject IJSRuntime JSRuntime
+@inject IWebHostEnvironment WebHostEnv
 @inject ILogger<AppreciationLetters> Logger
 
-<PageTitle>سجلات وإدارة كتب الشكر والتقدير | الموظف ٣٦٠°   </PageTitle>
+<PageTitle>سجلات وتحليلات كتب الشكر والتقدير | الموظف ٣٦٠°</PageTitle>
 
 <div class="hr-stack">
 
@@ -27,18 +31,28 @@
                     <span>الرئيسية</span>
                 </a>
                 <span class="hr-crumb-sep" aria-hidden="true">/</span>
-                <span class="hr-crumb is-current" aria-current="page">كتب الشكر والتقدير</span>
+                <span class="hr-crumb is-current" aria-current="page">لوحة وسجلات كتب الشكر والتقدير</span>
             </nav>
-            <h1 class="hr-h1" style="margin-block-start:.5rem">إدارة وسجلات كتب الشكر والتقدير</h1>
+            <h1 class="hr-h1" style="margin-block-start:.5rem">إدارة وتحليلات كتب الشكر والتقدير</h1>
             <p class="hr-sub hr-measure" style="margin-block-start:.25rem">
-                توثيق ومتابعة كتب الشكر والتقدير والتكريم الوزاري والمؤسسي، واحتساب أشهر القِدم المكتسبة للموظفين وفق القوانين والأنظمة النافذة.
+                لوحة قيادة شاملة لتحليل كتب الشكر والتقدير وأشهر القِدم الوظيفي، موزعة حسب التشكيلات الإدارية، السنوات والأشهر، الجهات المانحة، والأشخاص المكرّمين.
             </p>
         </div>
 
-        <div class="hr-pagehead-actions">
+        <div class="hr-pagehead-actions" style="flex-wrap:wrap;gap:0.5rem;">
             <button type="button" class="hr-btn hr-btn-primary" @onclick="OpenCreateLetterModal">
                 <Icon Name="plus" Size="xs" />
                 <span>إضافة كتاب شكر جديد</span>
+            </button>
+
+            <button type="button" class="hr-btn hr-btn-secondary" @onclick="ExportAppreciationExcelAsync" disabled="@(isLoading || isExporting)">
+                <Icon Name="document-arrow-down" Size="xs" />
+                <span>تقرير كتب الشكر (Excel)</span>
+            </button>
+
+            <button type="button" class="hr-btn hr-btn-secondary" @onclick="ExportAppreciationPdfAsync" disabled="@(isLoading || isExporting)">
+                <Icon Name="printer" Size="xs" />
+                <span>تقرير كتب الشكر الشامل (PDF)</span>
             </button>
 
             <button type="button" class="hr-btn hr-btn-secondary" @onclick="OpenTypesManagementModal">
@@ -48,185 +62,675 @@
 
             <a href="data-import" class="hr-btn hr-btn-secondary">
                 <Icon Name="arrow-up-tray" Size="xs" />
-                <span>استيراد ملف Excel</span>
+                <span>استيراد Excel</span>
             </a>
-
-            <button type="button" class="hr-btn hr-btn-secondary hr-btn-icon" @onclick="PrintPage" title="طباعة الصفحة" aria-label="طباعة الصفحة">
-                <Icon Name="printer" Size="xs" />
-            </button>
         </div>
     </header>
 
-    @* ---------- 2. Top Executive KPI Cards ---------- *@
-    <section class="hr-grid-kpi hr-no-print" aria-label="مؤشرات كتب الشكر العامة">
-        <article class="hr-kpi">
-            <div class="hr-kpi-head">
-                <span class="hr-kpi-label">إجمالي سجلات كتب الشكر</span>
-                <span class="hr-iconplate" aria-hidden="true"><Icon Name="document-text" Size="sm" /></span>
+    @* ---------- 2. Top Executive Details & Interactive Titles/Issuers Ribbon ---------- *@
+    <section class="hr-card hr-no-print" aria-label="تفاصيل ومؤشرات كتب الشكر والتقدير" style="padding:1.25rem;">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.75rem;margin-block-end:1rem;">
+            <div>
+                <h2 class="hr-h2" style="margin:0;">تفاصيل ومؤشرات كتب الشكر والقِدم الوظيفي</h2>
+                <p class="hr-meta" style="margin-block-start:0.2rem;">
+                    تتحدث المؤشرات والمنحنيات البيانية والجداول التحليلية تلقائياً حسب الفلتر العام أدناه (@ActiveFiltersSummaryText)
+                </p>
             </div>
-            <div class="hr-kpi-value">
-                <span class="hr-num">@N(totalRecordsCount)</span>
-                <span class="hr-kpi-unit">سجل</span>
+            <div style="display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap;">
+                <span class="hr-meta">نطاق سريع:</span>
+                <button type="button" class="hr-btn @(quickPeriod == "all" ? "hr-btn-primary" : "hr-btn-secondary") hr-btn-xs" @onclick='() => ApplyQuickPeriodAsync("all")'>جميع السنوات</button>
+                <button type="button" class="hr-btn @(quickPeriod == "this_year" ? "hr-btn-primary" : "hr-btn-secondary") hr-btn-xs" @onclick='() => ApplyQuickPeriodAsync("this_year")'>عام @DateTime.Today.Year</button>
+                <button type="button" class="hr-btn @(quickPeriod == "last_year" ? "hr-btn-primary" : "hr-btn-secondary") hr-btn-xs" @onclick='() => ApplyQuickPeriodAsync("last_year")'>عام @(DateTime.Today.Year - 1)</button>
+                <button type="button" class="hr-btn @(quickPeriod == "last_3y" ? "hr-btn-primary" : "hr-btn-secondary") hr-btn-xs" @onclick='() => ApplyQuickPeriodAsync("last_3y")'>آخر 3 سنوات</button>
             </div>
-            <p class="hr-kpi-hint">كتاب شكر مسجل وموثق في المنظومة</p>
-        </article>
+        </div>
 
-        <article class="hr-kpi">
-            <div class="hr-kpi-head">
-                <span class="hr-kpi-label">إجمالي القِدم المكتسب</span>
-                <span class="hr-iconplate" aria-hidden="true"><Icon Name="academic-cap" Size="sm" /></span>
-            </div>
-            <div class="hr-kpi-value">
-                <span class="hr-num" style="font-size:var(--fs-title)">@totalSeniorityFormattedText</span>
-            </div>
-            <p class="hr-kpi-hint">مجموع مدد القِدم المحتسبة للترقيات والعلاوات وفق الأنواع المعتمدة</p>
-        </article>
-
-        <article class="hr-kpi">
-            <div class="hr-kpi-head">
-                <span class="hr-kpi-label">الموظفون المكرّمون</span>
-                <span class="hr-iconplate hr-iconplate-ok" aria-hidden="true"><Icon Name="users" Size="sm" /></span>
-            </div>
-            <div class="hr-kpi-value">
-                <span class="hr-num">@N(honoredEmployeesCount)</span>
-                <span class="hr-kpi-unit">موظفاً</span>
-            </div>
-            <p class="hr-kpi-hint">موظف حاصل على كتاب شكر واحد على الأقل</p>
-        </article>
-
-        <article class="hr-kpi">
-            <div class="hr-kpi-head">
-                <span class="hr-kpi-label">عناوين وأنواع الشكر</span>
-                <span class="hr-iconplate" aria-hidden="true"><Icon Name="squares-2x2" Size="sm" /></span>
-            </div>
-            <div class="hr-kpi-value">
-                <span class="hr-num">@N(titlesCount)</span>
-                <span class="hr-kpi-unit">تصنيف</span>
-            </div>
-            <p class="hr-kpi-hint">عناوين وجهات شكر وتقدير معتمدة</p>
-        </article>
-    </section>
-
-    @* ---------- 3. Quick Employee Dossier Lookup Bar ---------- *@
-    <section class="hr-card hr-no-print" style="padding:1rem 1.25rem;border:1px solid var(--line-control);background:var(--surface-sunken)">
-        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:1rem">
-            <div style="display:flex;align-items:center;gap:0.75rem">
-                <span class="hr-iconplate" aria-hidden="true">
-                    <Icon Name="identification" Size="sm" />
-                </span>
-                <div>
-                    <strong style="font-size:var(--fs-body);color:var(--text)">البحث السريع عن إضبارة كتب الشكر لموظف</strong>
-                    <p class="hr-sub" style="margin:0;font-size:var(--fs-label)">
-                        اكتب اسم الموظف أو رقمه الوظيفي لعرض كافة كتب الشكر وأشهر القِدم الخاصة به مباشرة.
-                    </p>
+        @* 6 Executive KPI Tiles *@
+        <div class="hr-grid-kpi" style="grid-template-columns:repeat(auto-fit, minmax(min(185px, 100%), 1fr));gap:0.85rem;margin-block-end:1.1rem;">
+            <article class="hr-kpi">
+                <div class="hr-kpi-head">
+                    <span class="hr-kpi-label">إجمالي كتب الشكر (المطابقة)</span>
+                    <span class="hr-iconplate" aria-hidden="true"><Icon Name="document-text" Size="sm" /></span>
                 </div>
-            </div>
-
-            <div style="position:relative;min-width:min(20rem, 100%);flex:1;max-width:28rem">
-                <div class="hr-search">
-                    <span class="hr-search-icon" aria-hidden="true"><Icon Name="magnifying-glass" Size="xs" /></span>
-                    <input type="text"
-                           class="hr-input hr-input-sm"
-                           placeholder="ابحث بالاسم أو الرقم الوظيفي…"
-                           aria-label="البحث عن موظف لعرض إضبارته"
-                           value="@lookupDossierQuery"
-                           @oninput="OnDossierSearchInput"
-                           @onfocus="() => showDossierDropdown = true" />
+                <div class="hr-kpi-value">
+                    <span class="hr-num">@N(filteredTotalLettersSum)</span>
+                    <span class="hr-kpi-unit">كتاب</span>
                 </div>
+                <p class="hr-kpi-hint">ضمن <span class="hr-num">@N(filteredTotalCount)</span> سجل موثق (الإجمالي الكلي: @N(totalRecordsCount))</p>
+            </article>
 
-                @if (showDossierDropdown && dossierSearchResults.Any())
-                {
-                    <div class="hr-popover" style="position:absolute;top:calc(100% + 4px);left:0;right:0;max-height:18rem;overflow-y:auto;z-index:calc(var(--z-popover) + 1);">
-                        @foreach (var emp in dossierSearchResults)
-                        {
-                            <button type="button" class="hr-menu-item" @onclick="() => SelectEmployeeForDossier(emp.Id)">
-                                <span class="hr-avatar hr-avatar-sm" aria-hidden="true">
-                                    @AvatarInitials.FromName(emp.Name)
-                                </span>
-                                <div style="flex:1;text-align:right">
-                                    <div style="font-weight:700;font-size:var(--fs-control)">@emp.Name</div>
-                                    <div class="hr-meta" style="font-size:var(--fs-caption)">
-                                        <span class="hr-num">#@emp.EmployeeID</span> · @(emp.Formation?.Name ?? "غير محدد")
-                                    </div>
-                                </div>
-                                <span class="hr-badge">
-                                    @N(empLetterCounts.GetValueOrDefault(emp.Id, 0)) كتب
-                                </span>
-                            </button>
-                        }
-                    </div>
-                }
-            </div>
-        </div>
-    </section>
+            <article class="hr-kpi">
+                <div class="hr-kpi-head">
+                    <span class="hr-kpi-label">إجمالي القِدم المكتسب</span>
+                    <span class="hr-iconplate hr-iconplate-ok" aria-hidden="true"><Icon Name="academic-cap" Size="sm" /></span>
+                </div>
+                <div class="hr-kpi-value" style="font-size:var(--fs-title);line-height:1.3;">
+                    <span class="hr-num">@filteredSeniorityFormattedText</span>
+                </div>
+                <p class="hr-kpi-hint">يعادل <strong class="hr-num">@N(filteredSeniorityMonths)</strong> شهر قِدم للترقية والعلاوة</p>
+            </article>
 
-    @* ---------- 4. Filter Toolbar ---------- *@
-    <section class="hr-toolbar hr-no-print" aria-label="أدوات التصفية والفرز">
-        <div class="hr-toolbar-group" style="flex:1;min-width:14rem">
-            <div class="hr-search" style="width:100%">
-                <span class="hr-search-icon" aria-hidden="true"><Icon Name="magnifying-glass" Size="xs" /></span>
-                <input type="text"
-                       class="hr-input hr-input-sm"
-                       placeholder="بحث بالاسم، الرقم الوظيفي، رقم الكتاب، أو الملاحظات…"
-                       aria-label="بحث في كتب الشكر"
-                       value="@filterSearch"
-                       @oninput="OnSearchChanged" />
-            </div>
-        </div>
+            <article class="hr-kpi">
+                <div class="hr-kpi-head">
+                    <span class="hr-kpi-label">الموظفون المكرّمون</span>
+                    <span class="hr-iconplate" aria-hidden="true"><Icon Name="users" Size="sm" /></span>
+                </div>
+                <div class="hr-kpi-value">
+                    <span class="hr-num">@N(filteredHonoredEmployeesCount)</span>
+                    <span class="hr-kpi-unit">موظف</span>
+                </div>
+                <p class="hr-kpi-hint">بمتوسط <strong class="hr-num">@filteredAvgLettersPerEmployee.ToString("0.0")</strong> كتاب شكر لكل موظف</p>
+            </article>
 
-        @* كتب الشكر (قائمة منسدلة) *@
-        <div class="hr-toolbar-group">
-            <select class="hr-select hr-input-sm" aria-label="تصفية حسب عنوان كتاب الشكر" value="@filterTitleId" @onchange="OnTitleFilterChanged">
-                <option value="">جميع كتب الشكر (العناوين)</option>
-                @foreach (var t in availableTitles)
-                {
-                    <option value="@t.Id">@t.Name</option>
-                }
-            </select>
-        </div>
+            <article class="hr-kpi">
+                <div class="hr-kpi-head">
+                    <span class="hr-kpi-label">بالغو سقف القِدم (+3 أشهر)</span>
+                    <span class="hr-iconplate hr-iconplate-warn" aria-hidden="true"><Icon Name="sparkles" Size="sm" /></span>
+                </div>
+                <div class="hr-kpi-value">
+                    <span class="hr-num">@N(employeesWith3PlusMonthsCount)</span>
+                    <span class="hr-kpi-unit">موظف</span>
+                </div>
+                <p class="hr-kpi-hint">حصلوا على 3 أشهر قِدم فأكثر ضمن النطاق</p>
+            </article>
 
-        @* نوع كتب شكر (قائمة منسدلة) *@
-        <div class="hr-toolbar-group">
-            <select class="hr-select hr-input-sm" aria-label="تصفية حسب نوع كتاب الشكر" value="@filterTypeId" @onchange="OnTypeFilterChanged">
-                <option value="">جميع أنواع كتب الشكر</option>
-                @foreach (var t in availableTypes)
-                {
-                    <option value="@t.Id">@t.Name</option>
-                }
-            </select>
+            <article class="hr-kpi">
+                <div class="hr-kpi-head">
+                    <span class="hr-kpi-label">أعلى جهة / عنوان شكر</span>
+                    <span class="hr-iconplate" aria-hidden="true"><Icon Name="squares-2x2" Size="sm" /></span>
+                </div>
+                <div class="hr-kpi-value" style="font-size:var(--fs-title);line-height:1.3;">
+                    <span class="hr-truncate" title="@topTitleName">@topTitleName</span>
+                </div>
+                <p class="hr-kpi-hint"><strong class="hr-num">@N(topTitleLettersCount)</strong> كتاب شكر صادر</p>
+            </article>
+
+            <article class="hr-kpi">
+                <div class="hr-kpi-head">
+                    <span class="hr-kpi-label">أعلى تشكيل إداري تكريماً</span>
+                    <span class="hr-iconplate" aria-hidden="true"><Icon Name="building-office-2" Size="sm" /></span>
+                </div>
+                <div class="hr-kpi-value" style="font-size:var(--fs-title);line-height:1.3;">
+                    <span class="hr-truncate" title="@topFormationName">@topFormationName</span>
+                </div>
+                <p class="hr-kpi-hint"><strong class="hr-num">@N(topFormationLettersCount)</strong> كتاب شكر لكوادره</p>
+            </article>
         </div>
 
-        @* التشكيل *@
-        <div class="hr-toolbar-group">
-            <select class="hr-select hr-input-sm" aria-label="تصفية حسب التشكيل" value="@filterFormationId" @onchange="OnFormationFilterChanged">
-                <option value="">جميع التشكيلات</option>
-                @foreach (var f in availableFormations)
-                {
-                    <option value="@f.Id">@f.Name</option>
-                }
-            </select>
-        </div>
-
-        @* التواريخ *@
-        <div class="hr-toolbar-group" style="display:flex;gap:0.25rem;align-items:center;flex:1 1 18rem">
-            <input type="date" class="hr-input hr-input-sm" style="flex:1;min-width:0" value="@filterDateFrom" @onchange="OnDateFromChanged" title="من تاريخ" aria-label="من تاريخ" />
-            <span class="hr-meta">—</span>
-            <input type="date" class="hr-input hr-input-sm" style="flex:1;min-width:0" value="@filterDateTo" @onchange="OnDateToChanged" title="إلى تاريخ" aria-label="إلى تاريخ" />
-        </div>
-
-        @if (HasActiveFilters)
+        @* Interactive Titles / Issuers Breakdown Ribbon *@
+        @if (titleStatsBreakdown.Count > 0)
         {
-            <div class="hr-toolbar-group">
-                <button type="button" class="hr-btn hr-btn-secondary hr-btn-sm" @onclick="ClearFilters" title="إعادة تعيين الفلاتر">
-                    <Icon Name="x-mark" Size="xs" />
-                    <span>مسح الفلاتر</span>
-                </button>
+            <div style="border-top:1px solid var(--line-soft);padding-block-start:0.9rem;">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-block-end:0.6rem;flex-wrap:wrap;gap:0.5rem;">
+                    <span style="font-size:var(--fs-caption);font-weight:700;color:var(--text);">
+                        تفصيل كتب الشكر حسب العنوان / الجهة المانحة (انقر على أي عنوان لتصفية اللوحة والمنحنيات به):
+                    </span>
+                    @if (!string.IsNullOrWhiteSpace(filterTitleId))
+                    {
+                        <button type="button" class="hr-btn hr-btn-quiet hr-btn-xs" @onclick='() => SelectTitleCardAsync("")'>
+                            <Icon Name="x-mark" Size="xs" />
+                            <span>إظهار جميع العناوين</span>
+                        </button>
+                    }
+                </div>
+
+                <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(min(215px, 100%), 1fr));gap:0.65rem;">
+                    @foreach (var ts in titleStatsBreakdown.Take(8))
+                    {
+                        var isSelected = ts.TitleId.HasValue && filterTitleId == ts.TitleId.Value.ToString();
+                        <button type="button"
+                                @onclick='() => SelectTitleCardAsync(isSelected ? "" : (ts.TitleId?.ToString() ?? ""))'
+                                style="text-align:right;background:@(isSelected ? "color-mix(in srgb, var(--accent) 10%, var(--surface))" : "var(--surface-sunken)");border:1px solid @(isSelected ? "var(--accent)" : "var(--line-soft)");border-radius:var(--r-md);padding:0.75rem 0.9rem;cursor:pointer;transition:all 0.15s ease;">
+                            <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;margin-bottom:0.35rem;">
+                                <strong class="hr-truncate" style="font-size:var(--fs-caption);color:var(--text);" title="@ts.TitleName">@ts.TitleName</strong>
+                                <span class="hr-badge hr-badge-accent hr-num">@ts.SharePercent.ToString("0.0")%</span>
+                            </div>
+                            <div style="display:flex;justify-content:space-between;align-items:baseline;gap:0.5rem;">
+                                <div class="hr-num" style="font-size:1.1rem;font-weight:800;color:var(--text);">
+                                    @N(ts.TotalLettersCount) <span style="font-size:var(--fs-caption);font-weight:500;color:var(--text-muted);">كتاب</span>
+                                </div>
+                                <span class="hr-meta hr-num">@ts.HonoredEmployeesCount موظف · +@ts.TotalSeniorityMonths شهر قِدم</span>
+                            </div>
+                            <div style="height:5px;background:var(--surface-inset);border-radius:99px;margin-top:0.45rem;overflow:hidden;">
+                                <div style="width:@ts.SharePercent.ToString("0.0", CultureInfo.InvariantCulture)%;height:100%;background:var(--accent);border-radius:99px;"></div>
+                            </div>
+                        </button>
+                    }
+                </div>
             </div>
         }
     </section>
 
-    @* ---------- 5. Data Table Section ---------- *@
+    @* ---------- 3. Unified Multi-Dimensional Filter Bar & Employee Dossier Quick Lookup ---------- *@
+    <section class="hr-card hr-no-print">
+        <div class="hr-filterbar">
+            <div class="hr-filterbar-row">
+                @* Search *@
+                <div class="hr-field hr-filter-grow" style="min-width:220px;">
+                    <label class="hr-field-label" for="letter-search">بحث شامل بكتب الشكر</label>
+                    <div class="hr-search">
+                        <span class="hr-search-icon" aria-hidden="true"><Icon Name="magnifying-glass" Size="sm" /></span>
+                        <input id="letter-search"
+                               type="search"
+                               class="hr-input"
+                               placeholder="الاسم، الرقم الوظيفي، رقم الكتاب، العنوان، الملاحظات…"
+                               @bind="filterSearch"
+                               @bind:event="oninput"
+                               @bind:after="OnFilterChangedAsync" />
+                    </div>
+                </div>
+
+                @* Formation *@
+                <div class="hr-field hr-filter-item">
+                    <label class="hr-field-label" for="letter-formation">التشكيل الإداري / الدائرة</label>
+                    <select id="letter-formation" class="hr-select" @bind="filterFormationId" @bind:after="OnFilterChangedAsync">
+                        <option value="">جميع التشكيلات</option>
+                        @foreach (var f in availableFormations)
+                        {
+                            <option value="@f.Id">@f.Name</option>
+                        }
+                    </select>
+                </div>
+
+                @* Year *@
+                <div class="hr-field hr-filter-item" style="max-width:130px;">
+                    <label class="hr-field-label" for="letter-year">السنة</label>
+                    <select id="letter-year" class="hr-select" @bind="selectedYear" @bind:after="OnYearOrMonthFilterChangedAsync">
+                        <option value="">كل السنوات</option>
+                        @foreach (var y in availableYears)
+                        {
+                            <option value="@y">@y</option>
+                        }
+                    </select>
+                </div>
+
+                @* Month *@
+                <div class="hr-field hr-filter-item" style="max-width:140px;">
+                    <label class="hr-field-label" for="letter-month">الشهر</label>
+                    <select id="letter-month" class="hr-select" @bind="selectedMonth" @bind:after="OnYearOrMonthFilterChangedAsync">
+                        <option value="">كل الأشهر</option>
+                        <option value="1">1 - كانون الثاني</option>
+                        <option value="2">2 - شباط</option>
+                        <option value="3">3 - آذار</option>
+                        <option value="4">4 - نيسان</option>
+                        <option value="5">5 - أيار</option>
+                        <option value="6">6 - حزيران</option>
+                        <option value="7">7 - تموز</option>
+                        <option value="8">8 - آب</option>
+                        <option value="9">9 - أيلول</option>
+                        <option value="10">10 - تشرين الأول</option>
+                        <option value="11">11 - تشرين الثاني</option>
+                        <option value="12">12 - كانون الأول</option>
+                    </select>
+                </div>
+
+                @* Title / Authority *@
+                <div class="hr-field hr-filter-item">
+                    <label class="hr-field-label" for="letter-title">عنوان / جهة الشكر</label>
+                    <select id="letter-title" class="hr-select" @bind="filterTitleId" @bind:after="OnFilterChangedAsync">
+                        <option value="">جميع العناوين</option>
+                        @foreach (var t in availableTitles)
+                        {
+                            <option value="@t.Id">@t.Name</option>
+                        }
+                    </select>
+                </div>
+
+                @* Type *@
+                <div class="hr-field hr-filter-item">
+                    <label class="hr-field-label" for="letter-type">نوع الكتاب</label>
+                    <select id="letter-type" class="hr-select" @bind="filterTypeId" @bind:after="OnFilterChangedAsync">
+                        <option value="">جميع الأنواع</option>
+                        @foreach (var t in availableTypes)
+                        {
+                            <option value="@t.Id">@t.Name</option>
+                        }
+                    </select>
+                </div>
+
+                @* Grade *@
+                <div class="hr-field hr-filter-item" style="max-width:145px;">
+                    <label class="hr-field-label" for="letter-grade">الدرجة الوظيفية</label>
+                    <select id="letter-grade" class="hr-select" @bind="selectedGradeId" @bind:after="OnFilterChangedAsync">
+                        <option value="">كل الدرجات</option>
+                        @foreach (var g in availableGrades)
+                        {
+                            <option value="@g.Id">@g.Name</option>
+                        }
+                    </select>
+                </div>
+
+                @* Seniority Scope *@
+                <div class="hr-field hr-filter-item" style="min-width:160px;">
+                    <label class="hr-field-label" for="letter-seniority-scope">أثر القِدم الوظيفي</label>
+                    <select id="letter-seniority-scope" class="hr-select" @bind="selectedSeniorityScope" @bind:after="OnFilterChangedAsync">
+                        <option value="all">الكل (بقِدم وبدون قِدم)</option>
+                        <option value="with_seniority">كتب تمنح قِدماً وظيفياً</option>
+                        <option value="without_seniority">كتب بدون قِدم</option>
+                        <option value="multi_count">كتب مجمعة (العدد &gt; 1)</option>
+                    </select>
+                </div>
+
+                @* Sort By *@
+                <div class="hr-field hr-filter-item" style="min-width:165px;">
+                    <label class="hr-field-label" for="letter-sort">ترتيب السجلات</label>
+                    <select id="letter-sort" class="hr-select" @bind="sortBy" @bind:after="OnFilterChangedAsync">
+                        <option value="date_desc">تاريخ الصدور (الأحدث أولاً)</option>
+                        <option value="date_asc">تاريخ الصدور (الأقدم أولاً)</option>
+                        <option value="count_desc">عدد الكتب (الأعلى أولاً)</option>
+                        <option value="name_asc">اسم الموظف (أبجدياً)</option>
+                    </select>
+                </div>
+
+                @* Date From *@
+                <div class="hr-field hr-filter-item" style="max-width:145px;">
+                    <label class="hr-field-label" for="letter-date-from">من تاريخ</label>
+                    <input id="letter-date-from" type="date" class="hr-input" value="@filterDateFrom" @onchange="OnDateFromChanged" />
+                </div>
+
+                @* Date To *@
+                <div class="hr-field hr-filter-item" style="max-width:145px;">
+                    <label class="hr-field-label" for="letter-date-to">إلى تاريخ</label>
+                    <input id="letter-date-to" type="date" class="hr-input" value="@filterDateTo" @onchange="OnDateToChanged" />
+                </div>
+
+                @* Reset *@
+                <div class="hr-field hr-filter-item hr-filter-reset">
+                    <button type="button" class="hr-btn hr-btn-secondary hr-btn-block" @onclick="ClearFilters" disabled="@(!HasActiveFilters)">
+                        <Icon Name="x-mark" Size="xs" />
+                        <span>مسح الفلاتر</span>
+                    </button>
+                </div>
+            </div>
+
+            @* Quick Employee Dossier Lookup Row *@
+            <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.75rem;margin-top:0.75rem;padding-top:0.75rem;border-top:1px solid var(--line-soft);">
+                <div style="display:flex;align-items:center;gap:0.6rem;min-width:min(20rem, 100%);flex:1;max-width:480px;position:relative;">
+                    <span class="hr-badge hr-badge-accent" style="white-space:nowrap;">
+                        <Icon Name="identification" Size="xs" />
+                        <span>إضبارة كتب شكر موظف:</span>
+                    </span>
+                    <div class="hr-search" style="flex:1;">
+                        <span class="hr-search-icon" aria-hidden="true"><Icon Name="magnifying-glass" Size="xs" /></span>
+                        <input type="text"
+                               class="hr-input hr-input-sm"
+                               placeholder="اكتب اسم الموظف أو رقمه الوظيفي لفتح إضبارة كتب الشكر الخاصة به…"
+                               aria-label="البحث عن موظف لعرض إضبارته"
+                               value="@lookupDossierQuery"
+                               @oninput="OnDossierSearchInput"
+                               @onfocus="() => showDossierDropdown = true" />
+                    </div>
+
+                    @if (showDossierDropdown && dossierSearchResults.Any())
+                    {
+                        <div class="hr-popover" style="position:absolute;top:calc(100% + 4px);left:0;right:0;max-height:18rem;overflow-y:auto;z-index:calc(var(--z-popover) + 1);">
+                            @foreach (var emp in dossierSearchResults)
+                            {
+                                <button type="button" class="hr-menu-item" @onclick="() => SelectEmployeeForDossier(emp.Id)">
+                                    <span class="hr-avatar hr-avatar-sm" aria-hidden="true">
+                                        @AvatarInitials.FromName(emp.Name)
+                                    </span>
+                                    <div style="flex:1;text-align:right">
+                                        <div style="font-weight:700;font-size:var(--fs-control)">@emp.Name</div>
+                                        <div class="hr-meta" style="font-size:var(--fs-caption)">
+                                            <span class="hr-num">#@emp.EmployeeID</span> · @(emp.Formation?.Name ?? "غير محدد")
+                                        </div>
+                                    </div>
+                                    <span class="hr-badge">
+                                        @N(empLetterCounts.GetValueOrDefault(emp.Id, 0)) كتب
+                                    </span>
+                                </button>
+                            }
+                        </div>
+                    }
+                </div>
+
+                <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+                    <span class="hr-meta">المطابق للفلتر: <strong class="hr-num">@N(filteredTotalCount)</strong> سجل (<strong class="hr-num">@N(filteredTotalLettersSum)</strong> كتاب شكر)</span>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    @* ---------- 4. Interactive 6-Chart ApexCharts Suite for Appreciation Letters ---------- *@
+    <section class="hr-card hr-no-print" aria-label="المنحنيات والرسوم البيانية لكتب الشكر والتقدير">
+        <div class="hr-card-head" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.75rem;">
+            <div>
+                <h2 class="hr-h2" style="margin:0;">المنحنيات البيانية وتوزيع كتب الشكر والقِدم (ApexCharts)</h2>
+                <p class="hr-meta" style="margin-block-start:0.2rem;">
+                    تحليل كتب الشكر والتقدير حسب السنوات والأشهر والأيام، التشكيلات الإدارية، الجهات المانحة، والأشخاص الأعلى تكريماً
+                </p>
+            </div>
+
+            <div style="display:flex;align-items:center;gap:0.6rem;flex-wrap:wrap;">
+                @* Time Grouping Switcher *@
+                <div style="display:flex;align-items:center;gap:0.25rem;background:var(--surface-sunken);padding:3px;border-radius:var(--r-md);border:1px solid var(--line-soft);" role="group" aria-label="تجميع السلسلة الزمنية">
+                    <button type="button"
+                            class="hr-btn hr-btn-xs @(chartGrouping == "yearly" ? "hr-btn-primary" : "hr-btn-quiet")"
+                            @onclick='() => SetChartGroupingAsync("yearly")'>
+                        <span>حسب السنوات</span>
+                    </button>
+                    <button type="button"
+                            class="hr-btn hr-btn-xs @(chartGrouping == "monthly" ? "hr-btn-primary" : "hr-btn-quiet")"
+                            @onclick='() => SetChartGroupingAsync("monthly")'>
+                        <span>حسب الأشهر</span>
+                    </button>
+                    <button type="button"
+                            class="hr-btn hr-btn-xs @(chartGrouping == "daily" ? "hr-btn-primary" : "hr-btn-quiet")"
+                            @onclick='() => SetChartGroupingAsync("daily")'>
+                        <span>حسب الأيام</span>
+                    </button>
+                </div>
+
+                @* Metric Mode Switcher *@
+                <div style="display:flex;align-items:center;gap:0.25rem;background:var(--surface-sunken);padding:3px;border-radius:var(--r-md);border:1px solid var(--line-soft);" role="group" aria-label="معيار القياس">
+                    <button type="button"
+                            class="hr-btn hr-btn-xs @(chartMetricMode == "letters" ? "hr-btn-primary" : "hr-btn-quiet")"
+                            @onclick='() => SetChartMetricModeAsync("letters")'>
+                        <span>بعدد كتب الشكر</span>
+                    </button>
+                    <button type="button"
+                            class="hr-btn hr-btn-xs @(chartMetricMode == "seniority" ? "hr-btn-primary" : "hr-btn-quiet")"
+                            @onclick='() => SetChartMetricModeAsync("seniority")'>
+                        <span>بأشهر القِدم</span>
+                    </button>
+                </div>
+
+                @* Chart Style Switcher *@
+                <div style="display:flex;align-items:center;gap:0.25rem;background:var(--surface-sunken);padding:3px;border-radius:var(--r-md);border:1px solid var(--line-soft);" role="group" aria-label="نمط الرسم البياني">
+                    <button type="button"
+                            class="hr-btn hr-btn-xs @(chartStyle == "area" ? "hr-btn-primary" : "hr-btn-quiet")"
+                            @onclick='() => SetChartStyleAsync("area")'>
+                        <span>منحنى مساحي</span>
+                    </button>
+                    <button type="button"
+                            class="hr-btn hr-btn-xs @(chartStyle == "bar" ? "hr-btn-primary" : "hr-btn-quiet")"
+                            @onclick='() => SetChartStyleAsync("bar")'>
+                        <span>أعمدة مكدسة</span>
+                    </button>
+                    <button type="button"
+                            class="hr-btn hr-btn-xs @(chartStyle == "line" ? "hr-btn-primary" : "hr-btn-quiet")"
+                            @onclick='() => SetChartStyleAsync("line")'>
+                        <span>منحنى خطي</span>
+                    </button>
+                </div>
+
+                <button type="button" class="hr-btn hr-btn-quiet hr-btn-xs" @onclick="ToggleChartsPanel">
+                    <Icon Name="@(showChartsPanel ? "chevron-up" : "chevron-down")" Size="xs" />
+                    <span>@(showChartsPanel ? "طي الرسوم" : "إظهار الرسوم")</span>
+                </button>
+            </div>
+        </div>
+
+        @if (showChartsPanel)
+        {
+            <div class="hr-card-body" style="padding:1.25rem;">
+                @* Row 1: Main Timeline Curve by Title/Authority + Donut Chart *@
+                <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(min(340px, 100%), 1fr));gap:1.25rem;margin-block-end:1.25rem;">
+                    <div style="grid-column: span 2; background:var(--surface-sunken);border:1px solid var(--line-soft);border-radius:var(--r-lg);padding:1rem;min-width:0;">
+                        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.5rem;flex-wrap:wrap;gap:0.5rem;">
+                            <div>
+                                <h3 class="hr-h3" style="margin:0;">منحنى إصدار كتب الشكر عبر الزمن حسب العنوان / الجهة (@ChartGroupingTitle)</h3>
+                                <p class="hr-meta" style="margin:0;">تحليل تطور منح كتب الشكر وأشهر القِدم عبر السنوات أو الأشهر أو الأيام</p>
+                            </div>
+                            <span class="hr-badge hr-badge-accent">@(chartMetricMode == "seniority" ? "وحدة القياس: أشهر القِدم" : "وحدة القياس: عدد كتب الشكر")</span>
+                        </div>
+                        <div id="hr-appreciation-timeline-chart" style="min-height:340px;width:100%;"></div>
+                    </div>
+
+                    <div style="background:var(--surface-sunken);border:1px solid var(--line-soft);border-radius:var(--r-lg);padding:1rem;min-width:0;">
+                        <div style="margin-bottom:0.5rem;">
+                            <h3 class="hr-h3" style="margin:0;">توزيع حصص عناوين وجهات الشكر</h3>
+                            <p class="hr-meta" style="margin:0;">الحصة النسبية لكل جهة أو عنوان شكر وتقدير</p>
+                        </div>
+                        <div id="hr-appreciation-title-chart" style="min-height:320px;width:100%;"></div>
+                    </div>
+                </div>
+
+                @* Row 2: By Years Combo Chart + By Formations Horizontal Bar Chart *@
+                <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(min(340px, 100%), 1fr));gap:1.25rem;margin-block-end:1.25rem;">
+                    <div style="background:var(--surface-sunken);border:1px solid var(--line-soft);border-radius:var(--r-lg);padding:1rem;min-width:0;">
+                        <div style="margin-bottom:0.5rem;">
+                            <h3 class="hr-h3" style="margin:0;">توزيع كتب الشكر والقِدم والمكرمين حسب السنوات</h3>
+                            <p class="hr-meta" style="margin:0;">مقارنة سنوية لإجمالي الكتب، عدد الموظفين المكرّمين، ومنحنى أشهر القِدم</p>
+                        </div>
+                        <div id="hr-appreciation-years-chart" style="min-height:300px;width:100%;"></div>
+                    </div>
+
+                    <div style="background:var(--surface-sunken);border:1px solid var(--line-soft);border-radius:var(--r-lg);padding:1rem;min-width:0;">
+                        <div style="margin-bottom:0.5rem;">
+                            <h3 class="hr-h3" style="margin:0;">أعلى التشكيلات الإدارية حصولاً على كتب الشكر</h3>
+                            <p class="hr-meta" style="margin:0;">مقارنة إجمالي كتب الشكر وعدد الموظفين المكرمين في أعلى 12 تشكيلاً إدارياً</p>
+                        </div>
+                        <div id="hr-appreciation-formation-chart" style="min-height:300px;width:100%;"></div>
+                    </div>
+                </div>
+
+                @* Row 3: Top Honored Employees Chart + By Grades Chart *@
+                <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(min(340px, 100%), 1fr));gap:1.25rem;">
+                    <div style="background:var(--surface-sunken);border:1px solid var(--line-soft);border-radius:var(--r-lg);padding:1rem;min-width:0;">
+                        <div style="margin-bottom:0.5rem;">
+                            <h3 class="hr-h3" style="margin:0;">أعلى 12 موظفاً حصولاً على كتب الشكر وأشهر القِدم (حسب الأشخاص)</h3>
+                            <p class="hr-meta" style="margin:0;">ترتيب الكوادر الأكثر تكريماً مع إجمالي أشهر القِدم المكتسب لكل موظف</p>
+                        </div>
+                        <div id="hr-appreciation-employees-chart" style="min-height:295px;width:100%;"></div>
+                    </div>
+
+                    <div style="background:var(--surface-sunken);border:1px solid var(--line-soft);border-radius:var(--r-lg);padding:1rem;min-width:0;">
+                        <div style="margin-bottom:0.5rem;">
+                            <h3 class="hr-h3" style="margin:0;">توزيع كتب الشكر والمكرمين حسب الدرجات الوظيفية</h3>
+                            <p class="hr-meta" style="margin:0;">تحليل شمولية التكريم عبر درجات السلم الوظيفي</p>
+                        </div>
+                        <div id="hr-appreciation-grades-chart" style="min-height:295px;width:100%;"></div>
+                    </div>
+                </div>
+            </div>
+        }
+    </section>
+
+    @* ---------- 5. Multi-View Data Section: Records | By Employees | By Formations | By Years ---------- *@
     <section class="hr-card" style="padding:0;overflow:hidden">
+        <div class="hr-card-head hr-recordhead hr-no-print" style="padding:1rem 1.25rem;border-bottom:1px solid var(--line-soft);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.75rem;">
+            <div style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;">
+                <button type="button"
+                        class="hr-btn @(activeDataView == "records" ? "hr-btn-primary" : "hr-btn-secondary") hr-btn-sm"
+                        @onclick='() => activeDataView = "records"'>
+                    <Icon Name="document-text" Size="xs" />
+                    <span>سجل كتب الشكر التفصيلي (@N(filteredTotalCount))</span>
+                </button>
+                <button type="button"
+                        class="hr-btn @(activeDataView == "by_employees" ? "hr-btn-primary" : "hr-btn-secondary") hr-btn-sm"
+                        @onclick='() => activeDataView = "by_employees"'>
+                    <Icon Name="users" Size="xs" />
+                    <span>حسب الأشخاص / الموظفين (@N(employeeStatsBreakdown.Count))</span>
+                </button>
+                <button type="button"
+                        class="hr-btn @(activeDataView == "by_formations" ? "hr-btn-primary" : "hr-btn-secondary") hr-btn-sm"
+                        @onclick='() => activeDataView = "by_formations"'>
+                    <Icon Name="building-office-2" Size="xs" />
+                    <span>حسب التشكيلات الإدارية (@N(formationStatsBreakdown.Count))</span>
+                </button>
+                <button type="button"
+                        class="hr-btn @(activeDataView == "by_years" ? "hr-btn-primary" : "hr-btn-secondary") hr-btn-sm"
+                        @onclick='() => activeDataView = "by_years"'>
+                    <Icon Name="calendar-days" Size="xs" />
+                    <span>حسب السنوات (@N(yearStatsBreakdown.Count))</span>
+                </button>
+            </div>
+
+            <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+                <button type="button" class="hr-btn hr-btn-secondary hr-btn-sm" @onclick="ExportAppreciationExcelAsync" disabled="@(isLoading || isExporting)">
+                    <Icon Name="document-arrow-down" Size="xs" />
+                    <span>سحب تقرير Excel (.xlsx)</span>
+                </button>
+                <button type="button" class="hr-btn hr-btn-secondary hr-btn-sm" @onclick="ExportAppreciationPdfAsync" disabled="@(isLoading || isExporting)">
+                    <Icon Name="printer" Size="xs" />
+                    <span>سحب تقرير PDF شامل</span>
+                </button>
+            </div>
+        </div>
+
+        @if (activeDataView == "by_employees")
+        {
+            <div class="hr-tablewrap">
+                <table class="hr-table" aria-label="إحصائيات كتب الشكر والقِدم حسب الأشخاص والموظفين">
+                    <thead>
+                        <tr>
+                            <th scope="col" style="width:3.5rem;text-align:center;">#</th>
+                            <th scope="col" style="min-width:16rem;">الموظف والرقم الوظيفي</th>
+                            <th scope="col">التشكيل الإداري والعنوان</th>
+                            <th scope="col" style="text-align:center;">الدرجة</th>
+                            <th scope="col" style="text-align:center;">عدد السجلات</th>
+                            <th scope="col" style="text-align:center;">إجمالي كتب الشكر</th>
+                            <th scope="col" style="text-align:center;">إجمالي القِدم المكتسب</th>
+                            <th scope="col" style="text-align:center;">سقف السنة (3 أشهر)</th>
+                            <th scope="col">أبرز جهة مانحة</th>
+                            <th scope="col" style="text-align:center;">آخر كتاب</th>
+                            <th scope="col" class="hr-no-print" style="text-align:center;">الإضبارة</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @{
+                            int empSeq = 1;
+                        }
+                        @foreach (var empRow in employeeStatsBreakdown.Take(200))
+                        {
+                            <tr @key="empRow.EmployeeDbId">
+                                <td class="hr-num" style="text-align:center;color:var(--text-muted);">@(empSeq++)</td>
+                                <td>
+                                    <div style="display:flex;align-items:center;gap:0.625rem;">
+                                        <span class="hr-avatar hr-avatar-sm">@AvatarInitials.FromName(empRow.EmployeeName)</span>
+                                        <div>
+                                            <button type="button" class="hr-linklike" style="font-weight:700;text-align:right;" @onclick="() => OpenDossierModal(empRow.EmployeeDbId)">
+                                                @empRow.EmployeeName
+                                            </button>
+                                            <div class="hr-meta hr-num" style="font-size:var(--fs-caption);">#@empRow.EmployeeID</div>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td>
+                                    <div style="font-weight:600;">@empRow.FormationName</div>
+                                    <div class="hr-meta" style="font-size:var(--fs-caption);">@empRow.JobTitleName</div>
+                                </td>
+                                <td style="text-align:center;"><span class="hr-badge">@empRow.GradeName</span></td>
+                                <td style="text-align:center;"><span class="hr-num">@N(empRow.RecordsCount)</span></td>
+                                <td style="text-align:center;">
+                                    <span class="hr-badge hr-badge-accent hr-num" style="font-weight:700;">@N(empRow.TotalLettersCount) كتاب</span>
+                                </td>
+                                <td style="text-align:center;">
+                                    <span class="hr-badge hr-badge-ok hr-num" style="font-weight:700;">+@empRow.TotalSeniorityMonths شهر قِدم</span>
+                                </td>
+                                <td style="text-align:center;">
+                                    <span class="hr-badge @(empRow.TotalSeniorityMonths > 3 ? "hr-badge-warn" : "") hr-num">
+                                        @empRow.EffectiveYearlyCappedMonths أشهر
+                                    </span>
+                                </td>
+                                <td class="hr-truncate" style="max-width:160px;" title="@empRow.TopGrantingAuthority">@empRow.TopGrantingAuthority</td>
+                                <td class="hr-num" style="text-align:center;">@empRow.LastLetterDateText</td>
+                                <td class="hr-no-print" style="text-align:center;">
+                                    <button type="button" class="hr-btn hr-btn-primary hr-btn-xs" @onclick="() => OpenDossierModal(empRow.EmployeeDbId)">
+                                        <Icon Name="eye" Size="xs" />
+                                        <span>إضبارة الموظف</span>
+                                    </button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        else if (activeDataView == "by_formations")
+        {
+            <div class="hr-tablewrap">
+                <table class="hr-table" aria-label="إحصائيات كتب الشكر والتقدير حسب التشكيلات الإدارية">
+                    <thead>
+                        <tr>
+                            <th scope="col" style="width:3.5rem;text-align:center;">#</th>
+                            <th scope="col">التشكيل الإداري / الدائرة</th>
+                            <th scope="col" style="text-align:center;">عدد الموظفين المكرّمين</th>
+                            <th scope="col" style="text-align:center;">عدد السجلات</th>
+                            <th scope="col" style="text-align:center;">إجمالي كتب الشكر</th>
+                            <th scope="col" style="text-align:center;">إجمالي أشهر القِدم</th>
+                            <th scope="col" style="text-align:center;">متوسط الكتب للموظف</th>
+                            <th scope="col" style="text-align:center;">الحصة النسبية</th>
+                            <th scope="col" class="hr-no-print" style="text-align:center;">تصفية بالتشكيل</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @{
+                            int fmSeq = 1;
+                        }
+                        @foreach (var fm in formationStatsBreakdown)
+                        {
+                            <tr>
+                                <td class="hr-num" style="text-align:center;color:var(--text-muted);">@(fmSeq++)</td>
+                                <td><strong style="color:var(--text);">@fm.FormationName</strong></td>
+                                <td style="text-align:center;"><span class="hr-num">@N(fm.HonoredEmployeesCount) موظف</span></td>
+                                <td style="text-align:center;"><span class="hr-num">@N(fm.RecordsCount)</span></td>
+                                <td style="text-align:center;"><span class="hr-badge hr-badge-accent hr-num" style="font-weight:700;">@N(fm.TotalLettersCount) كتاب</span></td>
+                                <td style="text-align:center;"><span class="hr-badge hr-badge-ok hr-num" style="font-weight:700;">+@N(fm.TotalSeniorityMonths) شهر</span></td>
+                                <td style="text-align:center;"><span class="hr-num">@fm.AverageLettersPerEmployee.ToString("0.0") كتاب</span></td>
+                                <td style="text-align:center;"><span class="hr-num" style="font-weight:600;">@fm.SharePercent.ToString("0.0")%</span></td>
+                                <td class="hr-no-print" style="text-align:center;">
+                                    @if (fm.FormationId.HasValue)
+                                    {
+                                        <button type="button" class="hr-btn hr-btn-secondary hr-btn-xs" @onclick="() => FilterByFormationAsync(fm.FormationId.Value)">
+                                            <span>عرض سجلات التشكيل</span>
+                                        </button>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        else if (activeDataView == "by_years")
+        {
+            <div class="hr-tablewrap">
+                <table class="hr-table" aria-label="إحصائيات كتب الشكر والتقدير حسب السنوات">
+                    <thead>
+                        <tr>
+                            <th scope="col" style="width:4rem;text-align:center;">#</th>
+                            <th scope="col">السنة</th>
+                            <th scope="col" style="text-align:center;">عدد السجلات الموثقة</th>
+                            <th scope="col" style="text-align:center;">إجمالي كتب الشكر الممنوحة</th>
+                            <th scope="col" style="text-align:center;">عدد الموظفين المكرّمين</th>
+                            <th scope="col" style="text-align:center;">عدد التشكيلات المشمولة</th>
+                            <th scope="col" style="text-align:center;">إجمالي أشهر القِدم المكتسب</th>
+                            <th scope="col" class="hr-no-print" style="text-align:center;">تصفية بالسنة</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @{
+                            int yrSeq = 1;
+                        }
+                        @foreach (var yr in yearStatsBreakdown)
+                        {
+                            <tr>
+                                <td class="hr-num" style="text-align:center;color:var(--text-muted);">@(yrSeq++)</td>
+                                <td><strong class="hr-num" style="font-size:1.05rem;color:var(--accent);">@yr.YearLabel</strong></td>
+                                <td style="text-align:center;"><span class="hr-num">@N(yr.RecordsCount) سجل</span></td>
+                                <td style="text-align:center;"><span class="hr-badge hr-badge-accent hr-num" style="font-weight:700;">@N(yr.TotalLettersCount) كتاب</span></td>
+                                <td style="text-align:center;"><span class="hr-num">@N(yr.HonoredEmployeesCount) موظف</span></td>
+                                <td style="text-align:center;"><span class="hr-num">@N(yr.FormationsCount) تشكيل</span></td>
+                                <td style="text-align:center;"><span class="hr-badge hr-badge-ok hr-num" style="font-weight:700;">+@N(yr.TotalSeniorityMonths) شهر قِدم</span></td>
+                                <td class="hr-no-print" style="text-align:center;">
+                                    @if (int.TryParse(yr.YearLabel, out var yVal))
+                                    {
+                                        <button type="button" class="hr-btn hr-btn-secondary hr-btn-xs" @onclick="() => FilterByYearAsync(yVal)">
+                                            <span>عرض سجلات @yVal</span>
+                                        </button>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        else
+        {
         <div class="hr-tablewrap">
             <table class="hr-table" aria-label="جدول كتب الشكر والتقدير">
                 <thead>
@@ -419,6 +923,7 @@
                 </div>
             </div>
         </div>
+        }
     </section>
 </div>
 
@@ -831,6 +1336,7 @@
 @code {
     private bool isLoading = true;
     private bool isSaving = false;
+    private bool isExporting = false;
 
     // KPI Counters
     private int totalRecordsCount;
@@ -839,31 +1345,110 @@
     private int honoredEmployeesCount;
     private int titlesCount;
 
+    // Filtered KPIs
+    private int filteredTotalCount;
+    private int filteredTotalLettersSum;
+    private int filteredSeniorityMonths;
+    private string filteredSeniorityFormattedText = "بدون قِدم";
+    private int filteredHonoredEmployeesCount;
+    private double filteredAvgLettersPerEmployee;
+    private int employeesWith3PlusMonthsCount;
+    private string topTitleName = "—";
+    private int topTitleLettersCount;
+    private string topFormationName = "—";
+    private int topFormationLettersCount;
+
     // Filters
     private string filterSearch = "";
     private string filterTitleId = "";
     private string filterTypeId = "";
     private string filterFormationId = "";
+    private int? selectedGradeId;
+    private int? selectedYear;
+    private int? selectedMonth;
+    private string selectedSeniorityScope = "all";
+    private string sortBy = "date_desc";
+    private string quickPeriod = "all";
     private string filterDateFrom = "";
     private string filterDateTo = "";
+
+    // Charts & View State
+    private string chartGrouping = "yearly"; // "yearly", "monthly", "daily"
+    private string chartMetricMode = "letters"; // "letters", "seniority"
+    private string chartStyle = "area"; // "area", "bar", "line"
+    private bool showChartsPanel = true;
+    private bool chartsNeedRender = false;
+    private bool scriptsLoaded = false;
+    private string activeDataView = "records"; // "records", "by_employees", "by_formations", "by_years"
 
     private bool HasActiveFilters =>
         !string.IsNullOrWhiteSpace(filterSearch) ||
         !string.IsNullOrWhiteSpace(filterTitleId) ||
         !string.IsNullOrWhiteSpace(filterTypeId) ||
         !string.IsNullOrWhiteSpace(filterFormationId) ||
+        selectedGradeId.HasValue ||
+        selectedYear.HasValue ||
+        selectedMonth.HasValue ||
+        selectedSeniorityScope != "all" ||
+        sortBy != "date_desc" ||
+        quickPeriod != "all" ||
         !string.IsNullOrWhiteSpace(filterDateFrom) ||
         !string.IsNullOrWhiteSpace(filterDateTo);
+
+    private string ChartGroupingTitle => chartGrouping switch
+    {
+        "monthly" => "تجميع شهري",
+        "daily" => "تجميع يومي",
+        _ => "تجميع سنوي"
+    };
+
+    private string ActiveFiltersSummaryText
+    {
+        get
+        {
+            var parts = new List<string>();
+            if (int.TryParse(filterFormationId, out var fid))
+            {
+                var fm = availableFormations.FirstOrDefault(f => f.Id == fid);
+                if (fm != null) parts.Add($"التشكيل: {fm.Name}");
+            }
+            if (selectedYear.HasValue) parts.Add($"السنة: {selectedYear.Value}");
+            if (selectedMonth.HasValue) parts.Add($"الشهر: {selectedMonth.Value}");
+            if (int.TryParse(filterTitleId, out var tid))
+            {
+                var tl = availableTitles.FirstOrDefault(t => t.Id == tid);
+                if (tl != null) parts.Add($"العنوان: {tl.Name}");
+            }
+            if (int.TryParse(filterTypeId, out var typId))
+            {
+                var tp = availableTypes.FirstOrDefault(t => t.Id == typId);
+                if (tp != null) parts.Add($"النوع: {tp.Name}");
+            }
+            if (selectedGradeId.HasValue)
+            {
+                var gr = availableGrades.FirstOrDefault(g => g.Id == selectedGradeId.Value);
+                if (gr != null) parts.Add($"الدرجة: {gr.Name}");
+            }
+            if (!string.IsNullOrWhiteSpace(filterSearch)) parts.Add($"بحث: \"{filterSearch.Trim()}\"");
+            return parts.Count == 0 ? "جميع سجلات كتب الشكر والتقدير" : string.Join(" • ", parts);
+        }
+    }
 
     // Lookups
     private List<AppreciationLetterTitle> availableTitles = [];
     private List<AppreciationLetterType> availableTypes = [];
     private List<Formation> availableFormations = [];
+    private List<Grade> availableGrades = [];
+    private List<int> availableYears = [];
     private Dictionary<int, int> empLetterCounts = [];
 
-    // Table Data
+    // Table & Analytical Data
+    private List<AppreciationLetter> allFilteredLetters = [];
     private List<AppreciationLetter> displayedLetters = [];
-    private int filteredTotalCount;
+    private List<AppreciationTitleStatRow> titleStatsBreakdown = [];
+    private List<AppreciationEmployeeStatRow> employeeStatsBreakdown = [];
+    private List<AppreciationFormationStatRow> formationStatsBreakdown = [];
+    private List<AppreciationYearStatRow> yearStatsBreakdown = [];
     private int currentPage = 1;
     private int pageSize = 15;
     private int totalPages => Math.Max(1, (int)Math.Ceiling(filteredTotalCount / (double)pageSize));
@@ -901,6 +1486,15 @@
         await LoadDataAsync();
     }
 
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (chartsNeedRender && showChartsPanel && !isLoading)
+        {
+            chartsNeedRender = false;
+            await RenderChartsAsync();
+        }
+    }
+
     private async Task LoadLookupsAsync()
     {
         using var scope = ScopeFactory.CreateScope();
@@ -909,6 +1503,13 @@
         availableTitles = await db.AppreciationLetterTitles.AsNoTracking().OrderBy(t => t.Name).ToListAsync();
         availableTypes = await db.AppreciationLetterTypes.AsNoTracking().OrderBy(t => t.Name).ToListAsync();
         availableFormations = await db.Formations.AsNoTracking().OrderBy(f => f.Name).ToListAsync();
+        availableGrades = await db.Grades.AsNoTracking().OrderBy(g => g.Id).ToListAsync();
+        availableYears = await db.AppreciationLetters.AsNoTracking()
+            .Where(l => l.LetterDate.HasValue)
+            .Select(l => l.LetterDate!.Value.Year)
+            .Distinct()
+            .OrderByDescending(y => y)
+            .ToListAsync();
 
         // Seed default titles if empty
         if (!availableTitles.Any())
@@ -952,6 +1553,27 @@
         }
     }
 
+    private static int GetSingleLetterSeniorityMonths(AppreciationLetter l)
+    {
+        int c = Math.Max(1, l.Count ?? 1);
+        if (l.Type != null && (l.Type.SeniorityYears > 0 || l.Type.SeniorityMonths > 0 || l.Type.SeniorityDays > 0))
+        {
+            return ((l.Type.SeniorityYears * 12) + l.Type.SeniorityMonths) * c + ((l.Type.SeniorityDays * c) / 30);
+        }
+        return 1 * c;
+    }
+
+    private static string FormatMonthsToYearsAndMonths(int totalMonths)
+    {
+        if (totalMonths <= 0) return "بدون قِدم";
+        int y = totalMonths / 12;
+        int m = totalMonths % 12;
+        var parts = new List<string>();
+        if (y > 0) parts.Add($"{y} {(y == 1 ? "سنة" : (y == 2 ? "سنتان" : (y <= 10 ? "سنوات" : "سنة")))}");
+        if (m > 0) parts.Add($"{m} {(m == 1 ? "شهر" : (m == 2 ? "شهران" : (m <= 10 ? "أشهر" : "شهراً")))}");
+        return parts.Count > 0 ? string.Join(" و ", parts) : "بدون قِدم";
+    }
+
     private async Task LoadDataAsync()
     {
         isLoading = true;
@@ -965,43 +1587,19 @@
         honoredEmployeesCount = await db.AppreciationLetters.Select(l => l.EmployeeId).Distinct().CountAsync();
         titlesCount = availableTitles.Count;
 
-        var allLettersSeniority = await db.AppreciationLetters
-            .Include(l => l.Type)
-            .Select(l => new
-            {
-                Count = l.Count ?? 1,
-                SeniorityYears = l.Type != null ? l.Type.SeniorityYears : 0,
-                SeniorityMonths = l.Type != null ? l.Type.SeniorityMonths : 0,
-                SeniorityDays = l.Type != null ? l.Type.SeniorityDays : 0
-            })
-            .ToListAsync();
-
-        int kpiY = 0, kpiM = 0, kpiD = 0;
-        foreach (var item in allLettersSeniority)
-        {
-            kpiY += item.SeniorityYears * item.Count;
-            kpiM += item.SeniorityMonths * item.Count;
-            kpiD += item.SeniorityDays * item.Count;
-        }
-        if (kpiD >= 30) { kpiM += kpiD / 30; kpiD %= 30; }
-        if (kpiM >= 12) { kpiY += kpiM / 12; kpiM %= 12; }
-
-        totalSeniorityMonths = kpiY * 12 + kpiM;
-        var kpiParts = new List<string>();
-        if (kpiY > 0) kpiParts.Add($"{kpiY} {(kpiY == 1 ? "سنة" : (kpiY == 2 ? "سنتان" : (kpiY <= 10 ? "سنوات" : "سنة")))}");
-        if (kpiM > 0) kpiParts.Add($"{kpiM} {(kpiM == 1 ? "شهر" : (kpiM == 2 ? "شهران" : (kpiM <= 10 ? "أشهر" : "شهراً")))}");
-        if (kpiD > 0) kpiParts.Add($"{kpiD} {(kpiD == 1 ? "يوم" : (kpiD == 2 ? "يومان" : (kpiD <= 10 ? "أيام" : "يوماً")))}");
-        totalSeniorityFormattedText = kpiParts.Count > 0 ? string.Join(" و ", kpiParts) : "بدون قِدم";
-
         empLetterCounts = await db.AppreciationLetters
             .GroupBy(l => l.EmployeeId)
-            .Select(g => new { EmpId = g.Key, Count = g.Count() })
+            .Select(g => new { EmpId = g.Key, Count = g.Sum(x => x.Count ?? 1) })
             .ToDictionaryAsync(x => x.EmpId, x => x.Count);
 
         // 2. Query with filters
         var query = db.AppreciationLetters
             .Include(l => l.Employee)
                 .ThenInclude(e => e.Formation)
+            .Include(l => l.Employee)
+                .ThenInclude(e => e.JobTitle)
+            .Include(l => l.Employee)
+                .ThenInclude(e => e.Grade)
             .Include(l => l.TitleLookup)
             .Include(l => l.Type)
             .AsNoTracking();
@@ -1031,6 +1629,34 @@
             query = query.Where(l => l.Employee != null && l.Employee.FormationId == fid);
         }
 
+        if (selectedGradeId.HasValue)
+        {
+            query = query.Where(l => l.Employee != null && l.Employee.GradeId == selectedGradeId.Value);
+        }
+
+        if (selectedYear.HasValue)
+        {
+            query = query.Where(l => l.LetterDate.HasValue && l.LetterDate.Value.Year == selectedYear.Value);
+        }
+
+        if (selectedMonth.HasValue)
+        {
+            query = query.Where(l => l.LetterDate.HasValue && l.LetterDate.Value.Month == selectedMonth.Value);
+        }
+
+        if (selectedSeniorityScope == "with_seniority")
+        {
+            query = query.Where(l => l.Type == null || l.Type.SeniorityYears > 0 || l.Type.SeniorityMonths > 0 || l.Type.SeniorityDays > 0);
+        }
+        else if (selectedSeniorityScope == "without_seniority")
+        {
+            query = query.Where(l => l.Type != null && l.Type.SeniorityYears == 0 && l.Type.SeniorityMonths == 0 && l.Type.SeniorityDays == 0);
+        }
+        else if (selectedSeniorityScope == "multi_count")
+        {
+            query = query.Where(l => l.Count.HasValue && l.Count.Value > 1);
+        }
+
         if (DateOnly.TryParse(filterDateFrom, out var dFrom))
         {
             query = query.Where(l => l.LetterDate >= dFrom);
@@ -1041,51 +1667,377 @@
             query = query.Where(l => l.LetterDate <= dTo);
         }
 
-        filteredTotalCount = await query.CountAsync();
+        query = sortBy switch
+        {
+            "date_asc" => query.OrderBy(l => l.LetterDate).ThenBy(l => l.Id),
+            "count_desc" => query.OrderByDescending(l => l.Count ?? 1).ThenByDescending(l => l.LetterDate),
+            "name_asc" => query.OrderBy(l => l.Employee.Name).ThenByDescending(l => l.LetterDate),
+            _ => query.OrderByDescending(l => l.LetterDate).ThenByDescending(l => l.Id)
+        };
 
-        displayedLetters = await query
-            .OrderByDescending(l => l.LetterDate)
-            .ThenByDescending(l => l.Id)
+        allFilteredLetters = await query.ToListAsync();
+
+        filteredTotalCount = allFilteredLetters.Count;
+        filteredTotalLettersSum = allFilteredLetters.Sum(l => Math.Max(1, l.Count ?? 1));
+        filteredSeniorityMonths = allFilteredLetters.Sum(GetSingleLetterSeniorityMonths);
+        filteredSeniorityFormattedText = FormatMonthsToYearsAndMonths(filteredSeniorityMonths);
+        totalSeniorityFormattedText = filteredSeniorityFormattedText;
+
+        int denomLetters = Math.Max(1, filteredTotalLettersSum);
+
+        // 1. Breakdown by Title / Authority
+        titleStatsBreakdown = allFilteredLetters
+            .GroupBy(l => new { l.TitleId, Name = l.TitleLookup?.Name ?? l.Title ?? "كتاب شكر وتقدير" })
+            .Select(g =>
+            {
+                int sumL = g.Sum(x => Math.Max(1, x.Count ?? 1));
+                return new AppreciationTitleStatRow
+                {
+                    TitleId = g.Key.TitleId,
+                    TitleName = g.Key.Name,
+                    RecordsCount = g.Count(),
+                    TotalLettersCount = sumL,
+                    HonoredEmployeesCount = g.Select(x => x.EmployeeId).Distinct().Count(),
+                    TotalSeniorityMonths = g.Sum(GetSingleLetterSeniorityMonths),
+                    SharePercent = Math.Round(sumL * 100.0 / denomLetters, 1)
+                };
+            })
+            .OrderByDescending(x => x.TotalLettersCount)
+            .ToList();
+
+        if (titleStatsBreakdown.Count > 0)
+        {
+            topTitleName = titleStatsBreakdown[0].TitleName;
+            topTitleLettersCount = titleStatsBreakdown[0].TotalLettersCount;
+        }
+        else
+        {
+            topTitleName = "—";
+            topTitleLettersCount = 0;
+        }
+
+        // 2. Breakdown by Employees / Persons
+        employeeStatsBreakdown = allFilteredLetters
+            .Where(l => l.Employee != null)
+            .GroupBy(l => l.EmployeeId)
+            .Select(g =>
+            {
+                var emp = g.First().Employee;
+                var lastLet = g.OrderByDescending(x => x.LetterDate).First();
+                var topAuth = g.GroupBy(x => x.TitleLookup?.Name ?? x.Title ?? "شكر وتقدير")
+                    .OrderByDescending(ag => ag.Sum(z => Math.Max(1, z.Count ?? 1)))
+                    .Select(ag => ag.Key)
+                    .FirstOrDefault() ?? "—";
+                return new AppreciationEmployeeStatRow
+                {
+                    EmployeeDbId = emp.Id,
+                    EmployeeID = emp.EmployeeID,
+                    EmployeeName = emp.Name,
+                    FormationName = emp.Formation?.Name ?? "غير محدد",
+                    JobTitleName = emp.JobTitle?.Name ?? "—",
+                    GradeName = emp.Grade?.Name ?? "—",
+                    RecordsCount = g.Count(),
+                    TotalLettersCount = g.Sum(x => Math.Max(1, x.Count ?? 1)),
+                    TotalSeniorityMonths = g.Sum(GetSingleLetterSeniorityMonths),
+                    LastLetterDateText = lastLet.LetterDate?.ToString("yyyy/MM/dd") ?? "—",
+                    TopGrantingAuthority = topAuth
+                };
+            })
+            .OrderByDescending(x => x.TotalLettersCount)
+            .ThenByDescending(x => x.TotalSeniorityMonths)
+            .ToList();
+
+        filteredHonoredEmployeesCount = employeeStatsBreakdown.Count;
+        filteredAvgLettersPerEmployee = filteredHonoredEmployeesCount > 0
+            ? Math.Round((double)filteredTotalLettersSum / filteredHonoredEmployeesCount, 1)
+            : 0;
+        employeesWith3PlusMonthsCount = employeeStatsBreakdown.Count(e => e.TotalSeniorityMonths >= 3);
+
+        // 3. Breakdown by Formations
+        formationStatsBreakdown = allFilteredLetters
+            .GroupBy(l => new { FormationId = l.Employee?.FormationId, Name = l.Employee?.Formation?.Name ?? "غير محدد" })
+            .Select(g =>
+            {
+                int empCnt = g.Select(x => x.EmployeeId).Distinct().Count();
+                int sumL = g.Sum(x => Math.Max(1, x.Count ?? 1));
+                return new AppreciationFormationStatRow
+                {
+                    FormationId = g.Key.FormationId,
+                    FormationName = g.Key.Name,
+                    HonoredEmployeesCount = empCnt,
+                    RecordsCount = g.Count(),
+                    TotalLettersCount = sumL,
+                    TotalSeniorityMonths = g.Sum(GetSingleLetterSeniorityMonths),
+                    AverageLettersPerEmployee = empCnt > 0 ? Math.Round((double)sumL / empCnt, 1) : 0,
+                    SharePercent = Math.Round(sumL * 100.0 / denomLetters, 1)
+                };
+            })
+            .OrderByDescending(x => x.TotalLettersCount)
+            .ToList();
+
+        if (formationStatsBreakdown.Count > 0)
+        {
+            topFormationName = formationStatsBreakdown[0].FormationName;
+            topFormationLettersCount = formationStatsBreakdown[0].TotalLettersCount;
+        }
+        else
+        {
+            topFormationName = "—";
+            topFormationLettersCount = 0;
+        }
+
+        // 4. Breakdown by Years
+        yearStatsBreakdown = allFilteredLetters
+            .GroupBy(l => l.LetterDate.HasValue ? l.LetterDate.Value.Year.ToString(CultureInfo.InvariantCulture) : "غير مؤرخ")
+            .OrderByDescending(g => g.Key)
+            .Select(g => new AppreciationYearStatRow
+            {
+                YearLabel = g.Key,
+                RecordsCount = g.Count(),
+                TotalLettersCount = g.Sum(x => Math.Max(1, x.Count ?? 1)),
+                HonoredEmployeesCount = g.Select(x => x.EmployeeId).Distinct().Count(),
+                FormationsCount = g.Select(x => x.Employee?.FormationId).Where(id => id.HasValue).Distinct().Count(),
+                TotalSeniorityMonths = g.Sum(GetSingleLetterSeniorityMonths)
+            })
+            .ToList();
+
+        displayedLetters = allFilteredLetters
             .Skip((currentPage - 1) * pageSize)
             .Take(pageSize)
-            .ToListAsync();
+            .ToList();
 
         isLoading = false;
+        chartsNeedRender = true;
         StateHasChanged();
     }
 
+    private async Task RenderChartsAsync()
+    {
+        if (!showChartsPanel) return;
+
+        try
+        {
+            if (!scriptsLoaded)
+            {
+                await JSRuntime.InvokeVoidAsync("hrLoadScript", "js/apexcharts.min.js");
+                await JSRuntime.InvokeVoidAsync("hrLoadScript", "js/hr-appreciation-charts.js");
+                scriptsLoaded = true;
+            }
+
+            var payload = BuildChartsPayload();
+            await JSRuntime.InvokeVoidAsync("HrAppreciationCharts.renderAll", payload);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Failed rendering ApexCharts on AppreciationLetters page");
+        }
+    }
+
+    private object BuildChartsPayload()
+    {
+        bool bySeniority = chartMetricMode == "seniority";
+        var datedLetters = allFilteredLetters.Where(l => l.LetterDate.HasValue).OrderBy(l => l.LetterDate!.Value).ToList();
+
+        string FormatKey(DateOnly d) => chartGrouping switch
+        {
+            "monthly" => d.ToString("yyyy/MM", CultureInfo.InvariantCulture),
+            "daily" => d.ToString("yyyy/MM/dd", CultureInfo.InvariantCulture),
+            _ => d.Year.ToString(CultureInfo.InvariantCulture)
+        };
+
+        var allKeys = datedLetters.Select(l => FormatKey(l.LetterDate!.Value)).Distinct().ToList();
+        if (chartGrouping == "daily" && allKeys.Count > 45)
+        {
+            allKeys = allKeys.Skip(allKeys.Count - 45).ToList();
+        }
+        else if (chartGrouping == "monthly" && allKeys.Count > 36)
+        {
+            allKeys = allKeys.Skip(allKeys.Count - 36).ToList();
+        }
+
+        var topTitles = titleStatsBreakdown.Take(4).Select(t => t.TitleName).ToList();
+        var timelineSeries = new List<object>();
+
+        foreach (var tName in topTitles)
+        {
+            var pts = allKeys.Select(k =>
+            {
+                var sub = datedLetters.Where(l => FormatKey(l.LetterDate!.Value) == k && (l.TitleLookup?.Name ?? l.Title ?? "كتاب شكر وتقدير") == tName);
+                return bySeniority ? sub.Sum(GetSingleLetterSeniorityMonths) : sub.Sum(x => Math.Max(1, x.Count ?? 1));
+            }).ToList();
+            timelineSeries.Add(new { name = tName, data = pts });
+        }
+
+        if (titleStatsBreakdown.Count > 4)
+        {
+            var otherPts = allKeys.Select(k =>
+            {
+                var sub = datedLetters.Where(l => FormatKey(l.LetterDate!.Value) == k && !topTitles.Contains(l.TitleLookup?.Name ?? l.Title ?? "كتاب شكر وتقدير"));
+                return bySeniority ? sub.Sum(GetSingleLetterSeniorityMonths) : sub.Sum(x => Math.Max(1, x.Count ?? 1));
+            }).ToList();
+            if (otherPts.Any(v => v > 0))
+            {
+                timelineSeries.Add(new { name = "جهات وعناوين أخرى", data = otherPts });
+            }
+        }
+
+        var yearsAsc = yearStatsBreakdown.Where(y => y.YearLabel != "غير مؤرخ").OrderBy(y => y.YearLabel).TakeLast(12).ToList();
+        var topFormations = formationStatsBreakdown.Take(12).ToList();
+        var topEmployees = employeeStatsBreakdown.Take(12).ToList();
+
+        var gradesStats = allFilteredLetters
+            .GroupBy(l => l.Employee?.Grade?.Name ?? "غير محدد")
+            .Select(g => new
+            {
+                GradeName = g.Key,
+                Letters = g.Sum(x => Math.Max(1, x.Count ?? 1)),
+                Employees = g.Select(x => x.EmployeeId).Distinct().Count()
+            })
+            .OrderByDescending(x => x.Letters)
+            .ToList();
+
+        return new
+        {
+            metricMode = chartMetricMode,
+            chartStyle = chartStyle,
+            timeline = new
+            {
+                categories = allKeys,
+                series = timelineSeries
+            },
+            byTitle = new
+            {
+                labels = titleStatsBreakdown.Take(8).Select(t => t.TitleName).ToList(),
+                values = titleStatsBreakdown.Take(8).Select(t => bySeniority ? t.TotalSeniorityMonths : t.TotalLettersCount).ToList()
+            },
+            byYears = new
+            {
+                labels = yearsAsc.Select(y => y.YearLabel).ToList(),
+                letters = yearsAsc.Select(y => y.TotalLettersCount).ToList(),
+                seniority = yearsAsc.Select(y => y.TotalSeniorityMonths).ToList(),
+                employees = yearsAsc.Select(y => y.HonoredEmployeesCount).ToList()
+            },
+            byFormation = new
+            {
+                labels = topFormations.Select(f => f.FormationName).ToList(),
+                letters = topFormations.Select(f => f.TotalLettersCount).ToList(),
+                employees = topFormations.Select(f => f.HonoredEmployeesCount).ToList()
+            },
+            byEmployees = new
+            {
+                names = topEmployees.Select(e => e.EmployeeName).ToList(),
+                letters = topEmployees.Select(e => e.TotalLettersCount).ToList(),
+                seniority = topEmployees.Select(e => e.TotalSeniorityMonths).ToList()
+            },
+            byGrades = new
+            {
+                labels = gradesStats.Select(g => g.GradeName).ToList(),
+                letters = gradesStats.Select(g => g.Letters).ToList(),
+                employees = gradesStats.Select(g => g.Employees).ToList()
+            }
+        };
+    }
+
     // Filter event handlers
-    private async Task OnSearchChanged(ChangeEventArgs e)
+    private async Task OnFilterChangedAsync()
     {
-        filterSearch = e.Value?.ToString() ?? "";
         currentPage = 1;
         await LoadDataAsync();
     }
 
-    private async Task OnTitleFilterChanged(ChangeEventArgs e)
+    private async Task OnYearOrMonthFilterChangedAsync()
     {
-        filterTitleId = e.Value?.ToString() ?? "";
+        quickPeriod = (selectedYear.HasValue || selectedMonth.HasValue) ? "custom" : quickPeriod;
         currentPage = 1;
         await LoadDataAsync();
     }
 
-    private async Task OnTypeFilterChanged(ChangeEventArgs e)
+    private async Task ApplyQuickPeriodAsync(string period)
     {
-        filterTypeId = e.Value?.ToString() ?? "";
+        quickPeriod = period;
+        selectedMonth = null;
+        int curY = DateTime.Today.Year;
+        switch (period)
+        {
+            case "this_year":
+                selectedYear = curY;
+                filterDateFrom = "";
+                filterDateTo = "";
+                break;
+            case "last_year":
+                selectedYear = curY - 1;
+                filterDateFrom = "";
+                filterDateTo = "";
+                break;
+            case "last_3y":
+                selectedYear = null;
+                filterDateFrom = new DateOnly(curY - 2, 1, 1).ToString("yyyy-MM-dd");
+                filterDateTo = "";
+                break;
+            default:
+                selectedYear = null;
+                filterDateFrom = "";
+                filterDateTo = "";
+                break;
+        }
         currentPage = 1;
         await LoadDataAsync();
     }
 
-    private async Task OnFormationFilterChanged(ChangeEventArgs e)
+    private async Task SelectTitleCardAsync(string titleIdStr)
     {
-        filterFormationId = e.Value?.ToString() ?? "";
+        filterTitleId = titleIdStr;
         currentPage = 1;
         await LoadDataAsync();
+    }
+
+    private async Task FilterByFormationAsync(int formationId)
+    {
+        filterFormationId = formationId.ToString();
+        activeDataView = "records";
+        currentPage = 1;
+        await LoadDataAsync();
+    }
+
+    private async Task FilterByYearAsync(int year)
+    {
+        selectedYear = year;
+        activeDataView = "records";
+        currentPage = 1;
+        await LoadDataAsync();
+    }
+
+    private async Task SetChartGroupingAsync(string grouping)
+    {
+        chartGrouping = grouping;
+        await RenderChartsAsync();
+    }
+
+    private async Task SetChartMetricModeAsync(string mode)
+    {
+        chartMetricMode = mode;
+        await RenderChartsAsync();
+    }
+
+    private async Task SetChartStyleAsync(string style)
+    {
+        chartStyle = style;
+        await RenderChartsAsync();
+    }
+
+    private void ToggleChartsPanel()
+    {
+        showChartsPanel = !showChartsPanel;
+        if (showChartsPanel)
+        {
+            chartsNeedRender = true;
+        }
     }
 
     private async Task OnDateFromChanged(ChangeEventArgs e)
     {
         filterDateFrom = e.Value?.ToString() ?? "";
+        quickPeriod = "custom";
         currentPage = 1;
         await LoadDataAsync();
     }
@@ -1093,6 +2045,7 @@
     private async Task OnDateToChanged(ChangeEventArgs e)
     {
         filterDateTo = e.Value?.ToString() ?? "";
+        quickPeriod = "custom";
         currentPage = 1;
         await LoadDataAsync();
     }
@@ -1103,6 +2056,12 @@
         filterTitleId = "";
         filterTypeId = "";
         filterFormationId = "";
+        selectedGradeId = null;
+        selectedYear = null;
+        selectedMonth = null;
+        selectedSeniorityScope = "all";
+        sortBy = "date_desc";
+        quickPeriod = "all";
         filterDateFrom = "";
         filterDateTo = "";
         currentPage = 1;
@@ -1112,7 +2071,11 @@
     private async Task GoToPage(int page)
     {
         currentPage = Math.Clamp(page, 1, totalPages);
-        await LoadDataAsync();
+        displayedLetters = allFilteredLetters
+            .Skip((currentPage - 1) * pageSize)
+            .Take(pageSize)
+            .ToList();
+        await InvokeAsync(StateHasChanged);
     }
 
     private async Task OnPageSizeChanged(ChangeEventArgs e)
@@ -1121,7 +2084,224 @@
         {
             pageSize = ps;
             currentPage = 1;
-            await LoadDataAsync();
+            displayedLetters = allFilteredLetters
+                .Skip((currentPage - 1) * pageSize)
+                .Take(pageSize)
+                .ToList();
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    // ---------- Export Excel (.xlsx) & PDF Reports ----------
+    private async Task ExportAppreciationExcelAsync()
+    {
+        if (isExporting) return;
+        isExporting = true;
+        try
+        {
+            using var workbook = new XLWorkbook();
+            workbook.RightToLeft = true;
+
+            // Sheet 1: By Employees (حسب الأشخاص)
+            var wsEmp = workbook.Worksheets.Add("حسب الأشخاص والموظفين");
+            wsEmp.RightToLeft = true;
+            wsEmp.Cell(1, 1).Value = $"تقرير كتب الشكر والتقدير والقِدم حسب الأشخاص ({ActiveFiltersSummaryText})";
+            wsEmp.Range(1, 1, 1, 10).Merge().Style
+                .Font.SetBold(true).Font.SetFontSize(12)
+                .Fill.SetBackgroundColor(XLColor.FromHtml("#0f2942"))
+                .Font.SetFontColor(XLColor.White)
+                .Alignment.SetHorizontal(XLAlignmentHorizontalValues.Center);
+
+            string[] empHeaders = ["#", "الرقم الوظيفي", "اسم الموظف", "التشكيل الإداري", "العنوان الوظيفي", "الدرجة", "عدد السجلات", "إجمالي كتب الشكر", "إجمالي أشهر القِدم", "تاريخ آخر كتاب"];
+            for (int c = 0; c < empHeaders.Length; c++)
+            {
+                var cell = wsEmp.Cell(3, c + 1);
+                cell.Value = empHeaders[c];
+                cell.Style.Font.SetBold(true);
+                cell.Style.Fill.SetBackgroundColor(XLColor.FromHtml("#1e293b"));
+                cell.Style.Font.SetFontColor(XLColor.White);
+            }
+
+            int r1 = 4, seq1 = 1;
+            foreach (var emp in employeeStatsBreakdown)
+            {
+                wsEmp.Cell(r1, 1).Value = seq1++;
+                wsEmp.Cell(r1, 2).Value = emp.EmployeeID;
+                wsEmp.Cell(r1, 3).Value = emp.EmployeeName;
+                wsEmp.Cell(r1, 4).Value = emp.FormationName;
+                wsEmp.Cell(r1, 5).Value = emp.JobTitleName;
+                wsEmp.Cell(r1, 6).Value = emp.GradeName;
+                wsEmp.Cell(r1, 7).Value = emp.RecordsCount;
+                wsEmp.Cell(r1, 8).Value = emp.TotalLettersCount;
+                wsEmp.Cell(r1, 9).Value = emp.TotalSeniorityMonths;
+                wsEmp.Cell(r1, 10).Value = emp.LastLetterDateText;
+                r1++;
+            }
+            wsEmp.Columns().AdjustToContents();
+
+            // Sheet 2: By Formations (حسب التشكيلات)
+            var wsForm = workbook.Worksheets.Add("حسب التشكيلات الإدارية");
+            wsForm.RightToLeft = true;
+            string[] formHeaders = ["#", "التشكيل الإداري", "عدد الموظفين المكرمين", "عدد السجلات", "إجمالي كتب الشكر", "إجمالي أشهر القِدم", "متوسط الكتب للموظف", "النسبة %"];
+            for (int c = 0; c < formHeaders.Length; c++)
+            {
+                var cell = wsForm.Cell(1, c + 1);
+                cell.Value = formHeaders[c];
+                cell.Style.Font.SetBold(true);
+                cell.Style.Fill.SetBackgroundColor(XLColor.FromHtml("#1e293b"));
+                cell.Style.Font.SetFontColor(XLColor.White);
+            }
+
+            int r2 = 2, seq2 = 1;
+            foreach (var fm in formationStatsBreakdown)
+            {
+                wsForm.Cell(r2, 1).Value = seq2++;
+                wsForm.Cell(r2, 2).Value = fm.FormationName;
+                wsForm.Cell(r2, 3).Value = fm.HonoredEmployeesCount;
+                wsForm.Cell(r2, 4).Value = fm.RecordsCount;
+                wsForm.Cell(r2, 5).Value = fm.TotalLettersCount;
+                wsForm.Cell(r2, 6).Value = fm.TotalSeniorityMonths;
+                wsForm.Cell(r2, 7).Value = fm.AverageLettersPerEmployee;
+                wsForm.Cell(r2, 8).Value = fm.SharePercent;
+                r2++;
+            }
+            wsForm.Columns().AdjustToContents();
+
+            // Sheet 3: By Years (حسب السنوات)
+            var wsYear = workbook.Worksheets.Add("حسب السنوات");
+            wsYear.RightToLeft = true;
+            string[] yrHeaders = ["السنة", "عدد السجلات", "إجمالي كتب الشكر", "الموظفون المكرمون", "عدد التشكيلات", "إجمالي أشهر القِدم"];
+            for (int c = 0; c < yrHeaders.Length; c++)
+            {
+                var cell = wsYear.Cell(1, c + 1);
+                cell.Value = yrHeaders[c];
+                cell.Style.Font.SetBold(true);
+                cell.Style.Fill.SetBackgroundColor(XLColor.FromHtml("#1e293b"));
+                cell.Style.Font.SetFontColor(XLColor.White);
+            }
+
+            int r3 = 2;
+            foreach (var yr in yearStatsBreakdown)
+            {
+                wsYear.Cell(r3, 1).Value = yr.YearLabel;
+                wsYear.Cell(r3, 2).Value = yr.RecordsCount;
+                wsYear.Cell(r3, 3).Value = yr.TotalLettersCount;
+                wsYear.Cell(r3, 4).Value = yr.HonoredEmployeesCount;
+                wsYear.Cell(r3, 5).Value = yr.FormationsCount;
+                wsYear.Cell(r3, 6).Value = yr.TotalSeniorityMonths;
+                r3++;
+            }
+            wsYear.Columns().AdjustToContents();
+
+            // Sheet 4: Detailed Records
+            var wsDet = workbook.Worksheets.Add("السجل التفصيلي لكتب الشكر");
+            wsDet.RightToLeft = true;
+            string[] detHeaders = ["#", "الرقم الوظيفي", "اسم الموظف", "التشكيل الإداري", "عنوان / جهة الشكر", "نوع الكتاب", "رقم الكتاب", "تاريخ الصدور", "العدد", "القِدم الممنوح", "الملاحظات"];
+            for (int c = 0; c < detHeaders.Length; c++)
+            {
+                var cell = wsDet.Cell(1, c + 1);
+                cell.Value = detHeaders[c];
+                cell.Style.Font.SetBold(true);
+                cell.Style.Fill.SetBackgroundColor(XLColor.FromHtml("#1e293b"));
+                cell.Style.Font.SetFontColor(XLColor.White);
+            }
+
+            int r4 = 2, seq4 = 1;
+            foreach (var l in allFilteredLetters)
+            {
+                wsDet.Cell(r4, 1).Value = seq4++;
+                wsDet.Cell(r4, 2).Value = l.Employee?.EmployeeID ?? "";
+                wsDet.Cell(r4, 3).Value = l.Employee?.Name ?? "";
+                wsDet.Cell(r4, 4).Value = l.Employee?.Formation?.Name ?? "";
+                wsDet.Cell(r4, 5).Value = l.TitleLookup?.Name ?? l.Title ?? "كتاب شكر وتقدير";
+                wsDet.Cell(r4, 6).Value = l.Type?.Name ?? "عام";
+                wsDet.Cell(r4, 7).Value = l.LetterNumber ?? "";
+                wsDet.Cell(r4, 8).Value = l.LetterDate?.ToString("yyyy/MM/dd") ?? "";
+                wsDet.Cell(r4, 9).Value = Math.Max(1, l.Count ?? 1);
+                wsDet.Cell(r4, 10).Value = FormatSeniority(l);
+                wsDet.Cell(r4, 11).Value = l.Notes ?? "";
+                r4++;
+            }
+            wsDet.Columns().AdjustToContents();
+
+            using var ms = new MemoryStream();
+            workbook.SaveAs(ms);
+            var base64 = Convert.ToBase64String(ms.ToArray());
+            var filename = $"تقرير_كتب_الشكر_والتقدير_الشامل_{DateTime.Now:yyyyMMdd_HHmm}.xlsx";
+
+            await JSRuntime.InvokeVoidAsync("downloadBase64File", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", base64, filename);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Failed exporting Appreciation Letters Excel");
+        }
+        finally
+        {
+            isExporting = false;
+        }
+    }
+
+    private async Task ExportAppreciationPdfAsync()
+    {
+        if (isExporting) return;
+        isExporting = true;
+        try
+        {
+            byte[]? logoBytes = null;
+            var logoPath = Path.Combine(WebHostEnv.WebRootPath ?? "", "images", "cbi-logo.png");
+            if (File.Exists(logoPath))
+            {
+                logoBytes = await File.ReadAllBytesAsync(logoPath);
+            }
+
+            var pdfModel = new HrAppreciationReportPdfModel
+            {
+                ActiveFiltersSummary = ActiveFiltersSummaryText,
+                TimeGroupingLabel = ChartGroupingTitle,
+                LogoBytes = logoBytes,
+                TotalFilteredRecords = filteredTotalCount,
+                TotalFilteredLettersSum = filteredTotalLettersSum,
+                TotalSeniorityMonths = filteredSeniorityMonths,
+                TotalSeniorityFormatted = filteredSeniorityFormattedText,
+                HonoredEmployeesCount = filteredHonoredEmployeesCount,
+                EmployeesWith3PlusMonthsCount = employeesWith3PlusMonthsCount,
+                TopTitleName = topTitleName,
+                TopTitleLettersCount = topTitleLettersCount,
+                TopFormationName = topFormationName,
+                TopFormationLettersCount = topFormationLettersCount,
+                YearStats = yearStatsBreakdown,
+                TitleStats = titleStatsBreakdown,
+                FormationStats = formationStatsBreakdown,
+                EmployeeStats = employeeStatsBreakdown,
+                DetailedRecords = allFilteredLetters.Take(300).Select(l => new AppreciationRecordPdfRow
+                {
+                    EmployeeID = l.Employee?.EmployeeID ?? "",
+                    EmployeeName = l.Employee?.Name ?? "",
+                    FormationName = l.Employee?.Formation?.Name ?? "—",
+                    TitleName = l.TitleLookup?.Name ?? l.Title ?? "كتاب شكر وتقدير",
+                    TypeName = l.Type?.Name ?? "عام",
+                    LetterNumber = l.LetterNumber ?? "—",
+                    LetterDateText = l.LetterDate?.ToString("yyyy/MM/dd") ?? "—",
+                    Count = Math.Max(1, l.Count ?? 1),
+                    SeniorityText = FormatSeniority(l),
+                    Notes = l.Notes ?? ""
+                }).ToList()
+            };
+
+            var doc = new HrAppreciationLettersPdfDocument(pdfModel);
+            var pdfBytes = doc.GeneratePdf();
+            var base64 = Convert.ToBase64String(pdfBytes);
+            var filename = $"تقرير_إحصائيات_كتب_الشكر_والتقدير_{DateTime.Now:yyyyMMdd_HHmm}.pdf";
+
+            await JSRuntime.InvokeVoidAsync("downloadBase64File", "application/pdf", base64, filename);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Failed exporting Appreciation Letters PDF");
+        }
+        finally
+        {
+            isExporting = false;
         }
     }
 

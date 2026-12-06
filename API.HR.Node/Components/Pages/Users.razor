@@ -221,10 +221,26 @@
                                             }
                                             @if (!string.IsNullOrEmpty(u.FormationName))
                                             {
-                                                <div style="margin-block-start:0.25rem;">
+                                                <div style="margin-block-start:0.25rem; display:flex; flex-wrap:wrap; gap:0.25rem;">
                                                     <span class="hr-badge hr-badge-accent" title="التشكيل الإداري: @u.FormationName">
                                                         <Icon Name="building-office-2" Size="xs" />
                                                         <span class="hr-truncate" style="max-width:10rem;">@u.FormationName</span>
+                                                    </span>
+                                                    @if (u.HasAllFormationsAccess)
+                                                    {
+                                                        <span class="hr-badge hr-badge-ok" title="يمتلك صلاحية رؤية جميع التشكيلات الإدارية في الرئيسية ولوحة المؤشرات">
+                                                            <Icon Name="globe-alt" Size="xs" />
+                                                            <span>يرى جميع التشكيلات</span>
+                                                        </span>
+                                                    }
+                                                </div>
+                                            }
+                                            else if (u.HasAllFormationsAccess)
+                                            {
+                                                <div style="margin-block-start:0.25rem;">
+                                                    <span class="hr-badge hr-badge-ok" title="يمتلك صلاحية رؤية جميع التشكيلات الإدارية في الرئيسية ولوحة المؤشرات">
+                                                        <Icon Name="globe-alt" Size="xs" />
+                                                        <span>يرى جميع التشكيلات</span>
                                                     </span>
                                                 </div>
                                             }
@@ -734,6 +750,72 @@
                 </div>
             </fieldset>
 
+            <fieldset class="hr-fieldset" style="margin-block-start:1.25rem;padding:var(--s-3);background:var(--surface-raised);border-radius:var(--r-md);border:1px solid var(--line);">
+                <legend class="hr-legend-title" style="display:flex;align-items:center;gap:var(--s-1);margin:0;">
+                    <Icon Name="globe-alt" Size="xs" />
+                    <span>نطاق رؤية التشكيلات الإدارية (في الصفحة الرئيسية ولوحة المؤشرات)</span>
+                </legend>
+                <p class="hr-help" style="margin-block-start:.25rem;margin-block-end:.75rem;">
+                    حدد ما إذا كان المستخدم يرى إحصائيات وتفاصيل <strong>جميع التشكيلات الإدارية</strong> في الصفحة الرئيسية ولوحة المؤشرات، أو يُحصر بتشكيله الإداري فقط.
+                </p>
+
+                @{
+                    var hasAllFormationsScope = IsAllFormationsScopeSelected;
+                }
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:var(--s-2);margin-block-end:var(--s-2);">
+                    <label class="hr-optioncard @(hasAllFormationsScope ? "is-selected" : "") @(IsRolesModalReadOnly ? "is-disabled" : "")"
+                           style="display:flex;align-items:flex-start;gap:var(--s-2);padding:var(--s-2) var(--s-3);cursor:@(IsRolesModalReadOnly ? "not-allowed" : "pointer");">
+                        <input type="radio" name="formation-scope-mode"
+                               checked="@hasAllFormationsScope"
+                               disabled="@IsRolesModalReadOnly"
+                               @onchange="() => SetAllFormationsScope(true)" />
+                        <div>
+                            <div class="hr-cell-strong" style="display:flex;align-items:center;gap:.35rem;">
+                                <Icon Name="globe-alt" Size="xs" />
+                                <span>رؤية جميع التشكيلات الإدارية (شامل)</span>
+                            </div>
+                            <small class="hr-meta" style="display:block;margin-block-start:.2rem;">
+                                يمكّن المستخدم من رؤية وفلترة ومقارنة كافة التشكيلات الإدارية في الصفحة الرئيسية ولوحة المؤشرات (افتراضي لمدير الموارد البشرية ومدير النظام).
+                            </small>
+                        </div>
+                    </label>
+
+                    <label class="hr-optioncard @(!hasAllFormationsScope ? "is-selected" : "") @(IsRolesModalReadOnly || editingRoles.Contains("Admin") ? "is-disabled" : "")"
+                           style="display:flex;align-items:flex-start;gap:var(--s-2);padding:var(--s-2) var(--s-3);cursor:@(IsRolesModalReadOnly || editingRoles.Contains("Admin") ? "not-allowed" : "pointer");">
+                        <input type="radio" name="formation-scope-mode"
+                               checked="@(!hasAllFormationsScope)"
+                               disabled="@(IsRolesModalReadOnly || editingRoles.Contains("Admin"))"
+                               @onchange="() => SetAllFormationsScope(false)" />
+                        <div>
+                            <div class="hr-cell-strong" style="display:flex;align-items:center;gap:.35rem;">
+                                <Icon Name="building-office-2" Size="xs" />
+                                <span>حصر الرؤية بتشكيل إداري واحد فقط</span>
+                            </div>
+                            <small class="hr-meta" style="display:block;margin-block-start:.2rem;">
+                                يقفل الصفحة الرئيسية ولوحة المؤشرات على التشكيل الإداري الذي ينتمي إليه الموظف تلقائياً (أو تشكيل مخصص تختاره أدناه).
+                            </small>
+                        </div>
+                    </label>
+                </div>
+
+                @if (!hasAllFormationsScope)
+                {
+                    <div class="hr-field" style="margin-block-start:.5rem;padding-block-start:.5rem;border-block-start:1px dashed var(--line-subtle);">
+                        <label class="hr-field-label" for="edit-user-formation" style="display:flex;align-items:center;gap:var(--s-1);">
+                            <Icon Name="building-office-2" Size="xs" />
+                            <span>التشكيل الإداري المسموح للمستخدم رؤيته:</span>
+                        </label>
+                        <select id="edit-user-formation" class="hr-select" @bind="selectedUserFormationId" disabled="@IsRolesModalReadOnly">
+                            <option value="">-- تلقائي: تشكيل الموظف المرتبط (@(selectedUserForRoles?.EmployeeFormationName ?? "غير محدد")) --</option>
+                            @foreach (var f in allFormations)
+                            {
+                                <option value="@f.Id">تخصيص يدوي: @f.Name</option>
+                            }
+                        </select>
+                    </div>
+                }
+            </fieldset>
+
             <fieldset class="hr-fieldset" style="margin-block-start:1.5rem">
                 <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:var(--s-2);margin-block-end:.75rem">
                     <div>
@@ -854,23 +936,6 @@
                     }
                 </div>
             </fieldset>
-
-            <div class="hr-field" style="margin-block-start:1.5rem;padding:var(--s-3);background:var(--surface-raised);border-radius:var(--r-md);border:1px solid var(--line);">
-                <label class="hr-field-label" for="edit-user-formation" style="display:flex;align-items:center;gap:var(--s-1);">
-                    <Icon Name="building-office-2" Size="xs" />
-                    <span class="hr-cell-strong">ربط التشكيل الإداري (إذن مخصص للتشكيلات)</span>
-                </label>
-                <select id="edit-user-formation" class="hr-select" @bind="selectedUserFormationId" disabled="@IsRolesModalReadOnly">
-                    <option value="">-- غير محدد (يعتمد تشكيل الموظف المرتبط تلقائياً) --</option>
-                    @foreach (var f in allFormations)
-                    {
-                        <option value="@f.Id">@f.Name</option>
-                    }
-                </select>
-                <p class="hr-help" style="margin-block-start:.35rem">
-                    المستخدم الذي يحصل على دور <strong>FormationManager</strong> أو إذن <strong>تصفح لوحة مؤشرات التشكيل الإداري</strong> يتم قفل لوحة مؤشراته على هذا التشكيل الإداري حصراً.
-                </p>
-            </div>
         }
     </Body>
     <Footer>
@@ -1527,7 +1592,10 @@
         public string? EmployeeID { get; set; }
         public string? LinkedEmployeeName { get; set; }
         public int? FormationId { get; set; }
+        public int? ExplicitFormationId { get; set; }
         public string? FormationName { get; set; }
+        public string? EmployeeFormationName { get; set; }
+        public bool HasAllFormationsAccess { get; set; }
         public bool IsLockedOut { get; set; }
         public List<string> AssignedRoles { get; set; } = [];
         public int PermissionClaimsCount { get; set; }
@@ -1827,6 +1895,20 @@
 
                 var effFormationId = u.FormationId ?? u.Employee?.FormationId;
                 var effFormationName = u.Formation?.Name ?? u.Employee?.Formation?.Name;
+                var empFormationName = u.Employee?.Formation?.Name;
+
+                var scopeClaimVal = claims.FirstOrDefault(c => c.Type.Equals("formation_scope", StringComparison.OrdinalIgnoreCase))?.Value;
+                var isExplicitLocked = string.Equals(scopeClaimVal, "locked", StringComparison.OrdinalIgnoreCase);
+                var hasAllFormationsAccess =
+                    assignedRoles.Contains("Admin", StringComparer.OrdinalIgnoreCase) ||
+                    string.Equals(u.UserName, "systemadmin", StringComparison.OrdinalIgnoreCase) ||
+                    (!isExplicitLocked && (
+                        assignedRoles.Contains("HRManager", StringComparer.OrdinalIgnoreCase) ||
+                        string.Equals(scopeClaimVal, "all", StringComparison.OrdinalIgnoreCase) ||
+                        effectiveList.Any(p => p.IsEffective &&
+                            (p.PermissionCode.Equals(Permissions.AllFormationsView, StringComparison.OrdinalIgnoreCase) ||
+                             p.PermissionCode.Equals(Permissions.AllFormationsEdit, StringComparison.OrdinalIgnoreCase) ||
+                             p.PermissionCode.Equals(Permissions.DashboardEdit, StringComparison.OrdinalIgnoreCase)))));
 
                 usersList.Add(new UserViewModel
                 {
@@ -1836,7 +1918,10 @@
                     EmployeeID = u.EmployeeID,
                     LinkedEmployeeName = u.Employee?.Name,
                     FormationId = effFormationId,
+                    ExplicitFormationId = u.FormationId,
                     FormationName = effFormationName,
+                    EmployeeFormationName = empFormationName,
+                    HasAllFormationsAccess = hasAllFormationsAccess,
                     IsLockedOut = u.LockoutEnd.HasValue && u.LockoutEnd.Value > DateTimeOffset.UtcNow,
                     AssignedRoles = assignedRoles,
                     PermissionClaimsCount = directCount,
@@ -1884,13 +1969,35 @@
         ).ToList();
     }
 
+    private bool IsAllFormationsScopeSelected =>
+        editingRoles.Any(r => r.Equals("Admin", StringComparison.OrdinalIgnoreCase)) ||
+        editingClaims.Contains(Permissions.AllFormationsView) ||
+        editingClaims.Contains(Permissions.AllFormationsEdit);
+
+    private void SetAllFormationsScope(bool allowAllFormations)
+    {
+        if (!canEditUserPermissions || IsTargetUserSameEmployeeAsCaller(selectedUserForRoles)) return;
+        if (allowAllFormations)
+        {
+            editingClaims.Add(Permissions.AllFormationsView);
+            editingClaims.Add(Permissions.AllFormationsEdit);
+            selectedUserFormationId = null;
+        }
+        else
+        {
+            editingClaims.Remove(Permissions.AllFormationsView);
+            editingClaims.Remove(Permissions.AllFormationsEdit);
+            editingClaims.Remove(Permissions.DashboardEdit);
+        }
+    }
+
     // Modal Openers
     private async Task OpenRolesPermissionsModal(UserViewModel userVM)
     {
         selectedUserForRoles = userVM;
         editingRoles = new HashSet<string>(userVM.AssignedRoles);
         editingClaims.Clear();
-        selectedUserFormationId = userVM.FormationId;
+        selectedUserFormationId = userVM.ExplicitFormationId;
 
         try
         {
@@ -1899,9 +2006,12 @@
             var user = await userMgr.FindByIdAsync(userVM.Id);
             if (user != null)
             {
-                selectedUserFormationId = user.FormationId ?? userVM.FormationId;
+                selectedUserFormationId = user.FormationId;
                 var claims = await userMgr.GetClaimsAsync(user);
                 var isCustomized = claims.Any(c => c.Type.Equals(DatabaseClaimsSynchronizer.CustomizedPermissionsClaimType, StringComparison.OrdinalIgnoreCase) && c.Value == "true");
+                var scopeClaimVal = claims.FirstOrDefault(c => c.Type.Equals("formation_scope", StringComparison.OrdinalIgnoreCase))?.Value;
+                var isExplicitLocked = string.Equals(scopeClaimVal, "locked", StringComparison.OrdinalIgnoreCase);
+
                 foreach (var c in claims.Where(c => c.Type == "permission" || c.Type == "Permission"))
                 {
                     editingClaims.Add(c.Value);
@@ -1920,6 +2030,14 @@
                             }
                         }
                     }
+                }
+
+                // Ensure HRManager or Admin or formation_scope=all shows AllFormationsView checked unless explicitly locked
+                if (!isExplicitLocked &&
+                    (string.Equals(scopeClaimVal, "all", StringComparison.OrdinalIgnoreCase) ||
+                     editingRoles.Any(r => r.Equals("Admin", StringComparison.OrdinalIgnoreCase) || r.Equals("HRManager", StringComparison.OrdinalIgnoreCase))))
+                {
+                    editingClaims.Add(Permissions.AllFormationsView);
                 }
             }
         }
@@ -2248,15 +2366,22 @@
                 await userMgr.AddClaimsAsync(user, claimsToAdd);
 
                 // 3. Sync Formation Linkage & Claims
-                user.FormationId = selectedUserFormationId;
+                var allowAllFormations = IsAllFormationsScopeSelected;
+                user.FormationId = allowAllFormations ? null : selectedUserFormationId;
                 await userMgr.UpdateAsync(user);
 
-                var existingFormationClaims = currentClaims.Where(c => c.Type == "formation_id" || c.Type == "formation_name").ToList();
+                var existingFormationClaims = currentClaims.Where(c =>
+                    c.Type == "formation_id" ||
+                    c.Type == "formation_name" ||
+                    c.Type.Equals("formation_scope", StringComparison.OrdinalIgnoreCase)).ToList();
                 if (existingFormationClaims.Any())
                 {
                     await userMgr.RemoveClaimsAsync(user, existingFormationClaims);
                 }
-                if (selectedUserFormationId.HasValue)
+
+                await userMgr.AddClaimAsync(user, new Claim("formation_scope", allowAllFormations ? "all" : "locked"));
+
+                if (!allowAllFormations && selectedUserFormationId.HasValue)
                 {
                     var fObj = allFormations.FirstOrDefault(f => f.Id == selectedUserFormationId.Value);
                     await userMgr.AddClaimAsync(user, new Claim("formation_id", selectedUserFormationId.Value.ToString()));

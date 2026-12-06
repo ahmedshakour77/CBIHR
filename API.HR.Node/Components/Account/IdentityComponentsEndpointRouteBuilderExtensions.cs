@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Http.Extensions;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Primitives;
 using System.Security.Claims;
 using System.Text.Json;
@@ -40,6 +41,77 @@ namespace Microsoft.AspNetCore.Routing
                 var properties = signInManager.ConfigureExternalAuthenticationProperties(provider, redirectUrl);
                 return TypedResults.Challenge(properties, [provider]);
             }).DisableAntiforgery();
+
+            // Popup Microsoft re-authentication for sensitive financial unlock (without leaving or refreshing the Blazor page)
+            accountGroup.MapGet("/ReauthMicrosoftPopup", (
+                HttpContext context,
+                [FromServices] SignInManager<ApplicationUser> signInManager) =>
+            {
+                if (context.User.Identity?.IsAuthenticated != true)
+                {
+                    return Results.Content(BuildReauthPopupHtml(false, null, "انتهت الجلسة الحالية. يرجى تسجيل الدخول مجدداً."), "text/html; charset=utf-8");
+                }
+
+                var redirectUrl = UriHelper.BuildRelative(
+                    context.Request.PathBase,
+                    "/Account/ReauthMicrosoftPopupCallback");
+
+                var properties = signInManager.ConfigureExternalAuthenticationProperties("Microsoft", redirectUrl);
+                properties.Items["reauth_popup"] = "1";
+                return TypedResults.Challenge(properties, ["Microsoft"]);
+            });
+
+            accountGroup.MapGet("/ReauthMicrosoftPopupCallback", async (
+                HttpContext context,
+                [FromServices] SignInManager<ApplicationUser> signInManager,
+                [FromServices] UserManager<ApplicationUser> userManager,
+                [FromServices] Microsoft.Extensions.Caching.Memory.IMemoryCache memoryCache) =>
+            {
+                if (context.User.Identity?.IsAuthenticated != true)
+                {
+                    await context.SignOutAsync(IdentityConstants.ExternalScheme);
+                    return Results.Content(BuildReauthPopupHtml(false, null, "انتهت الجلسة الحالية. يرجى تسجيل الدخول مجدداً."), "text/html; charset=utf-8");
+                }
+
+                var currentUserId = context.User.FindFirstValue(ClaimTypes.NameIdentifier);
+                var currentDbUser = !string.IsNullOrWhiteSpace(currentUserId)
+                    ? await userManager.FindByIdAsync(currentUserId)
+                    : null;
+
+                var externalInfo = await signInManager.GetExternalLoginInfoAsync();
+                await context.SignOutAsync(IdentityConstants.ExternalScheme);
+
+                if (currentDbUser is null || externalInfo is null)
+                {
+                    return Results.Content(BuildReauthPopupHtml(false, null, "تعذّر جلب بيانات التحقق من Microsoft."), "text/html; charset=utf-8");
+                }
+
+                // Verify that the Microsoft account authenticated in the popup belongs to the currently signed-in user
+                var matchedUser = await userManager.FindByLoginAsync(externalInfo.LoginProvider, externalInfo.ProviderKey);
+                var isSameUser = matchedUser is not null && string.Equals(matchedUser.Id, currentDbUser.Id, StringComparison.OrdinalIgnoreCase);
+
+                if (!isSameUser)
+                {
+                    var extEmail = externalInfo.Principal.FindFirstValue(ClaimTypes.Email)
+                                ?? externalInfo.Principal.FindFirstValue("preferred_username");
+                    if (!string.IsNullOrWhiteSpace(extEmail) &&
+                        (string.Equals(extEmail, currentDbUser.Email, StringComparison.OrdinalIgnoreCase) ||
+                         string.Equals(extEmail, currentDbUser.UserName, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        isSameUser = true;
+                    }
+                }
+
+                if (!isSameUser)
+                {
+                    return Results.Content(BuildReauthPopupHtml(false, null, "حساب Microsoft المستخدم في التحقق لا يطابق الحساب المسجل حالياً."), "text/html; charset=utf-8");
+                }
+
+                var token = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(24));
+                memoryCache.Set($"ms-reauth:{token}", currentDbUser.Id, TimeSpan.FromMinutes(2));
+
+                return Results.Content(BuildReauthPopupHtml(true, token, null), "text/html; charset=utf-8");
+            });
 
             accountGroup.MapPost("/Logout", async (
                 HttpContext context,
@@ -246,6 +318,40 @@ namespace Microsoft.AspNetCore.Routing
             });
 
             return accountGroup;
+        }
+
+        private static string BuildReauthPopupHtml(bool success, string? token, string? error)
+        {
+            var payload = JsonSerializer.Serialize(new
+            {
+                type = "hr-ms-reauth",
+                success,
+                token,
+                error
+            });
+
+            return $$"""
+                <!DOCTYPE html>
+                <html lang="ar" dir="rtl">
+                <head>
+                    <meta charset="utf-8" />
+                    <title>{{(success ? "تم التحقق بنجاح" : "تعذّر التحقق")}}</title>
+                </head>
+                <body style="font-family:system-ui,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;background:#f8fafc;color:#0f172a;">
+                    <p style="font-size:0.95rem;">{{(success ? "تم التحقق بنجاح، جارٍ إغلاق النافذة…" : "تعذّر إكمال التحقق، جارٍ إغلاق النافذة…")}}</p>
+                    <script>
+                        (function () {
+                            try {
+                                if (window.opener) {
+                                    window.opener.postMessage({{payload}}, window.location.origin);
+                                }
+                            } catch (e) { }
+                            window.close();
+                        })();
+                    </script>
+                </body>
+                </html>
+                """;
         }
     }
 }

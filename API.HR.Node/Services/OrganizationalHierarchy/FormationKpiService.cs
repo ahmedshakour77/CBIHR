@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using API.HR.Node.Data;
+using API.HR.Node.Security;
 using Microsoft.EntityFrameworkCore;
 
 namespace API.HR.Node.Services.OrganizationalHierarchy;
@@ -17,55 +18,94 @@ public sealed class FormationKpiService : IFormationKpiService
 
     public async Task<(bool IsAdminOrGlobal, int? LockedFormationId, List<FormationOptionDto> AvailableFormations)> GetUserFormationAccessAsync(ClaimsPrincipal user)
     {
-        var isAdmin = user.IsInRole("Admin") || user.IsInRole("HRManager");
+        var isExplicitlyLockedClaim = user.HasClaim(c =>
+            c.Type.Equals("formation_scope", StringComparison.OrdinalIgnoreCase) &&
+            c.Value.Equals("locked", StringComparison.OrdinalIgnoreCase));
 
-        // 1. If Admin or HRManager, full access across all formations
-        if (isAdmin)
+        var isGlobalFromPrincipal =
+            user.IsInRole("Admin") ||
+            (!isExplicitlyLockedClaim && (
+                user.IsInRole("HRManager") ||
+                user.HasPermission(Permissions.AllFormationsView) ||
+                user.HasPermission(Permissions.AllFormationsEdit) ||
+                user.HasPermission(Permissions.DashboardEdit) ||
+                user.HasClaim(c => c.Type.Equals("formation_scope", StringComparison.OrdinalIgnoreCase) &&
+                                   c.Value.Equals("all", StringComparison.OrdinalIgnoreCase))));
+
+        // 1. If Admin, HRManager, or granted AllFormations.View / global formation_scope, full access across all formations
+        if (isGlobalFromPrincipal)
         {
-            var formations = await _db.Formations
+            return (true, null, await LoadAllFormationOptionsAsync());
+        }
+
+        // 2. Check live database user record (also catches newly granted permissions in active Blazor sessions)
+        int? userFormationId = null;
+        var userId = user.FindFirstValue(ClaimTypes.NameIdentifier) ?? user.FindFirstValue("sub");
+        var userName = user.Identity?.Name;
+
+        ApplicationUser? appUser = null;
+        if (!string.IsNullOrWhiteSpace(userId))
+        {
+            appUser = await _db.Users
                 .AsNoTracking()
-                .Select(f => new FormationOptionDto
-                {
-                    Id = f.Id,
-                    Name = f.Name,
-                    EmployeeCount = _db.Employees.Count(e => e.FormationId == f.Id && !e.IsArchived)
-                })
-                .OrderByDescending(f => f.EmployeeCount)
-                .ThenBy(f => f.Name)
+                .Include(u => u.Employee)
+                .FirstOrDefaultAsync(u => u.Id == userId);
+        }
+
+        if (appUser is null && !string.IsNullOrWhiteSpace(userName))
+        {
+            appUser = await _db.Users
+                .AsNoTracking()
+                .Include(u => u.Employee)
+                .FirstOrDefaultAsync(u => u.UserName == userName || u.Email == userName);
+        }
+
+        if (appUser is not null)
+        {
+            var dbRoles = await (from ur in _db.UserRoles.AsNoTracking()
+                                 join r in _db.Roles.AsNoTracking() on ur.RoleId equals r.Id
+                                 where ur.UserId == appUser.Id && r.Name != null
+                                 select r.Name!).ToListAsync();
+
+            var dbClaims = await _db.UserClaims.AsNoTracking()
+                .Where(c => c.UserId == appUser.Id && c.ClaimType != null && c.ClaimValue != null)
                 .ToListAsync();
 
-            return (true, null, formations);
+            var dbExplicitLocked = dbClaims.Any(c =>
+                c.ClaimType!.Equals("formation_scope", StringComparison.OrdinalIgnoreCase) &&
+                c.ClaimValue!.Equals("locked", StringComparison.OrdinalIgnoreCase));
+
+            var dbHasGlobalClaim = dbClaims.Any(c =>
+                (c.ClaimType!.Equals("permission", StringComparison.OrdinalIgnoreCase) &&
+                 (c.ClaimValue!.Equals(Permissions.AllFormationsView, StringComparison.OrdinalIgnoreCase) ||
+                  c.ClaimValue!.Equals(Permissions.AllFormationsEdit, StringComparison.OrdinalIgnoreCase) ||
+                  c.ClaimValue!.Equals(Permissions.DashboardEdit, StringComparison.OrdinalIgnoreCase))) ||
+                (c.ClaimType!.Equals("formation_scope", StringComparison.OrdinalIgnoreCase) &&
+                 c.ClaimValue!.Equals("all", StringComparison.OrdinalIgnoreCase)));
+
+            var dbIsAdminOrHr = dbRoles.Any(r =>
+                r.Equals("Admin", StringComparison.OrdinalIgnoreCase) ||
+                (!dbExplicitLocked && r.Equals("HRManager", StringComparison.OrdinalIgnoreCase)));
+
+            if (dbIsAdminOrHr || (!dbExplicitLocked && dbHasGlobalClaim))
+            {
+                return (true, null, await LoadAllFormationOptionsAsync());
+            }
+
+            userFormationId = appUser.FormationId ?? appUser.Employee?.FormationId;
         }
 
-        // 2. Non-admin: Determine the formation bound to this user
-        int? userFormationId = null;
-
-        // Check formation claim first
-        var claimVal = user.FindFirst("formation_id")?.Value;
-        if (!string.IsNullOrWhiteSpace(claimVal) && int.TryParse(claimVal, out var cid))
-        {
-            userFormationId = cid;
-        }
-
-        // If not in claims, check database user record
+        // 3. Fallback to formation_id claim if DB lookup didn't resolve a formation
         if (!userFormationId.HasValue)
         {
-            var userName = user.Identity?.Name;
-            if (!string.IsNullOrWhiteSpace(userName))
+            var claimVal = user.FindFirst("formation_id")?.Value;
+            if (!string.IsNullOrWhiteSpace(claimVal) && int.TryParse(claimVal, out var cid))
             {
-                var appUser = await _db.Users
-                    .AsNoTracking()
-                    .Include(u => u.Employee)
-                    .FirstOrDefaultAsync(u => u.UserName == userName || u.Email == userName);
-
-                if (appUser != null)
-                {
-                    userFormationId = appUser.FormationId ?? appUser.Employee?.FormationId;
-                }
+                userFormationId = cid;
             }
         }
 
-        // Fallback to employee_id claim
+        // 4. Fallback to employee_id claim
         if (!userFormationId.HasValue)
         {
             var empId = user.FindFirst("employee_id")?.Value;
@@ -96,6 +136,21 @@ public sealed class FormationKpiService : IFormationKpiService
 
         // Default empty if completely unbound
         return (false, null, new List<FormationOptionDto>());
+    }
+
+    private Task<List<FormationOptionDto>> LoadAllFormationOptionsAsync()
+    {
+        return _db.Formations
+            .AsNoTracking()
+            .Select(f => new FormationOptionDto
+            {
+                Id = f.Id,
+                Name = f.Name,
+                EmployeeCount = _db.Employees.Count(e => e.FormationId == f.Id && !e.IsArchived)
+            })
+            .OrderByDescending(f => f.EmployeeCount)
+            .ThenBy(f => f.Name)
+            .ToListAsync();
     }
 
     public async Task<FormationKpiReportDto> GetFormationKpiReportAsync(int? formationId)

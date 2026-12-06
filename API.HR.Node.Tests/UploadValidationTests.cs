@@ -135,10 +135,11 @@ public sealed class UploadValidationTests
     public async Task MalwareScanner_NullScanner_ShouldReturnCleanInDevAndFailInProduction()
     {
         var loggerMock = new Mock<ILogger<NullFileMalwareScanner>>();
+        var configMock = new Mock<Microsoft.Extensions.Configuration.IConfiguration>();
         var devEnvMock = new Mock<Microsoft.Extensions.Hosting.IHostEnvironment>();
         devEnvMock.Setup(e => e.EnvironmentName).Returns(Microsoft.Extensions.Hosting.Environments.Development);
 
-        var devScanner = new NullFileMalwareScanner(devEnvMock.Object, loggerMock.Object);
+        var devScanner = new NullFileMalwareScanner(devEnvMock.Object, configMock.Object, loggerMock.Object);
 
         using var stream = new MemoryStream(new byte[50]);
         var devResult = await devScanner.ScanAsync(stream, "test.jpg");
@@ -149,7 +150,7 @@ public sealed class UploadValidationTests
         var prodEnvMock = new Mock<Microsoft.Extensions.Hosting.IHostEnvironment>();
         prodEnvMock.Setup(e => e.EnvironmentName).Returns(Microsoft.Extensions.Hosting.Environments.Production);
 
-        var prodScanner = new NullFileMalwareScanner(prodEnvMock.Object, loggerMock.Object);
+        var prodScanner = new NullFileMalwareScanner(prodEnvMock.Object, configMock.Object, loggerMock.Object);
         var prodResult = await prodScanner.ScanAsync(stream, "test.jpg");
 
         prodResult.Status.Should().Be(MalwareScanStatus.Failed);

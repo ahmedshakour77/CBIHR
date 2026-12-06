@@ -18,6 +18,7 @@
 @using API.HR.Node.Services.IdentityDocuments
 @using API.HR.Node.Services.Security
 @using Microsoft.AspNetCore.Identity
+@using Microsoft.Extensions.Caching.Memory
 @attribute [Authorize]
 
 @inject IServiceScopeFactory ScopeFactory
@@ -40,6 +41,7 @@
 @inject API.HR.Node.Services.Employees.IEmployeeVehicleService VehicleService
 @inject IMagicLoginService MagicLoginService
 @inject API.HR.Node.Services.Audit.IAuditLogger AuditLogger
+@inject Microsoft.Extensions.Caching.Memory.IMemoryCache MemoryCache
 
 <PageTitle>@(employee is null ? "الملف الإلكتروني للموظف" : $"{employee.Name} | الملف الإلكتروني للموظف")</PageTitle>
 
@@ -299,7 +301,7 @@
                 </div>
 
                 <div class="hr-dossier-actions hr-no-print">
-                    @if (isAdmin)
+                    @if (canExportPdf)
                     {
                         <button type="button" class="hr-btn hr-btn-primary hr-btn-sm" @onclick="ExportPdfAsync" disabled="@isExportingPdf" title="تحميل وتصدير الملف كملف PDF رسمي موثق">
                             @if (isExportingPdf)
@@ -5304,28 +5306,78 @@
                         </div>
                     }
 
-                    @* حقل كلمة المرور فقط *@
-                    <div class="hr-field" style="margin:0;">
-                        <div style="position:relative;display:flex;align-items:center;">
-                            <input id="sensitive-pwd-input"
-                                   type="@(showSensitivePasswordPlain ? "text" : "password")"
-                                   dir="ltr"
-                                   class="hr-input"
-                                   style="padding-inline-end:2.5rem;height:2.65rem;font-size:0.95rem;"
-                                   @bind="sensitivePasswordInput"
-                                   @bind:event="oninput"
-                                   placeholder="أدخل كلمة مرور حسابك..."
-                                   autocomplete="current-password"
-                                   autofocus />
+                    @if (isCurrentUserExternalMicrosoft && !currentUserHasLocalPassword)
+                    {
+                        @* مستخدم داخل بحساب Microsoft خارجي: إعادة التحقق عبر نافذة منبثقة بدون تحديث الصفحة *@
+                        <div style="display:flex;flex-direction:column;gap:0.65rem;">
+                            <p class="hr-meta" style="margin:0;font-size:var(--fs-caption);line-height:1.55;">
+                                حسابك مرتبط بالدخول الخارجي عبر <strong>Microsoft</strong>. اضغط أدناه لتأكيد هويتك في نافذة منبثقة سريعة دون مغادرة الصفحة أو تحديثها.
+                            </p>
                             <button type="button"
-                                    class="hr-btn hr-btn-quiet hr-btn-icon hr-btn-xs"
-                                    style="position:absolute;inset-inline-end:0.35rem;color:var(--text-3);"
-                                    title="@(showSensitivePasswordPlain ? "إخفاء كلمة المرور" : "إظهار كلمة المرور")"
-                                    @onclick="() => showSensitivePasswordPlain = !showSensitivePasswordPlain">
-                                <Icon Name="@(showSensitivePasswordPlain ? "eye-slash" : "eye")" Size="xs" />
+                                    class="hr-btn hr-btn-primary"
+                                    style="width:100%;height:2.75rem;justify-content:center;gap:0.6rem;"
+                                    disabled="@isVerifyingSensitivePassword"
+                                    @onclick="TriggerMicrosoftPopupUnlockAsync">
+                                @if (isVerifyingSensitivePassword)
+                                {
+                                    <span class="hr-spinner hr-spinner-xs" aria-hidden="true"></span>
+                                    <span>بانتظار إكمال التحقق في نافذة Microsoft…</span>
+                                }
+                                else
+                                {
+                                    <svg viewBox="0 0 23 23" width="16" height="16" aria-hidden="true">
+                                        <path fill="#f35325" d="M1 1h10v10H1z" />
+                                        <path fill="#81bc06" d="M12 1h10v10H12z" />
+                                        <path fill="#05a6f0" d="M1 12h10v10H1z" />
+                                        <path fill="#ffba08" d="M12 12h10v10H12z" />
+                                    </svg>
+                                    <span>تأكيد الهوية عبر حساب Microsoft</span>
+                                }
                             </button>
                         </div>
-                    </div>
+                    }
+                    else
+                    {
+                        @* حقل كلمة المرور (لحسابات AD / النظام المحلي) *@
+                        <div class="hr-field" style="margin:0;">
+                            <div style="position:relative;display:flex;align-items:center;">
+                                <input id="sensitive-pwd-input"
+                                       type="@(showSensitivePasswordPlain ? "text" : "password")"
+                                       dir="ltr"
+                                       class="hr-input"
+                                       style="padding-inline-end:2.5rem;height:2.65rem;font-size:0.95rem;"
+                                       @bind="sensitivePasswordInput"
+                                       @bind:event="oninput"
+                                       placeholder="أدخل كلمة مرور حسابك..."
+                                       autocomplete="current-password"
+                                       autofocus />
+                                <button type="button"
+                                        class="hr-btn hr-btn-quiet hr-btn-icon hr-btn-xs"
+                                        style="position:absolute;inset-inline-end:0.35rem;color:var(--text-3);"
+                                        title="@(showSensitivePasswordPlain ? "إخفاء كلمة المرور" : "إظهار كلمة المرور")"
+                                        @onclick="() => showSensitivePasswordPlain = !showSensitivePasswordPlain">
+                                    <Icon Name="@(showSensitivePasswordPlain ? "eye-slash" : "eye")" Size="xs" />
+                                </button>
+                            </div>
+                        </div>
+
+                        @if (isCurrentUserExternalMicrosoft)
+                        {
+                            <button type="button"
+                                    class="hr-btn hr-btn-quiet hr-btn-sm"
+                                    style="justify-content:flex-start;padding-inline:0.4rem;color:var(--accent-ink);font-size:var(--fs-caption);gap:0.4rem;"
+                                    disabled="@isVerifyingSensitivePassword"
+                                    @onclick="TriggerMicrosoftPopupUnlockAsync">
+                                <svg viewBox="0 0 23 23" width="13" height="13" aria-hidden="true">
+                                    <path fill="#f35325" d="M1 1h10v10H1z" />
+                                    <path fill="#81bc06" d="M12 1h10v10H12z" />
+                                    <path fill="#05a6f0" d="M1 12h10v10H1z" />
+                                    <path fill="#ffba08" d="M12 12h10v10H12z" />
+                                </svg>
+                                <span>أو التحقق عبر نافذة Microsoft المنبثقة</span>
+                            </button>
+                        }
+                    }
 
                     @* خيار Windows Hello (PIN / البصمة) المباشر مثل الكردت كارت في المتصفح *@
                     <button type="button"
@@ -5339,20 +5391,23 @@
                 </div>
 
                 <div class="hr-modal-foot" style="padding:0.75rem 1.25rem;background:var(--surface-sunken);display:flex;gap:0.5rem;justify-content:flex-end;">
-                    <button type="submit"
-                            class="hr-btn hr-btn-primary"
-                            style="min-width:6.5rem;"
-                            disabled="@(isVerifyingSensitivePassword || string.IsNullOrWhiteSpace(sensitivePasswordInput))">
-                        @if (isVerifyingSensitivePassword)
-                        {
-                            <span class="hr-spinner hr-spinner-xs" aria-hidden="true"></span>
-                            <span>تحقق…</span>
-                        }
-                        else
-                        {
-                            <span>موافق</span>
-                        }
-                    </button>
+                    @if (!(isCurrentUserExternalMicrosoft && !currentUserHasLocalPassword))
+                    {
+                        <button type="submit"
+                                class="hr-btn hr-btn-primary"
+                                style="min-width:6.5rem;"
+                                disabled="@(isVerifyingSensitivePassword || string.IsNullOrWhiteSpace(sensitivePasswordInput))">
+                            @if (isVerifyingSensitivePassword)
+                            {
+                                <span class="hr-spinner hr-spinner-xs" aria-hidden="true"></span>
+                                <span>تحقق…</span>
+                            }
+                            else
+                            {
+                                <span>موافق</span>
+                            }
+                        </button>
+                    }
                     <button type="button"
                             class="hr-btn hr-btn-secondary"
                             style="min-width:5.5rem;"
@@ -6572,6 +6627,7 @@
     private bool pendingPhotoDelete;
     private bool isDeletingPhoto;
     private bool isAdmin;
+    private bool canExportPdf;
     private bool isStaff;
     private bool isOwnProfile;
     private bool canManageLifecycle;
@@ -6714,6 +6770,12 @@
         canEditEmployees = isAdmin
             || API.HR.Node.Security.PermissionResolver.HasPermission(currentUser, API.HR.Node.Security.Permissions.EmployeesEdit);
         isStaff = canViewEmployees || API.HR.Node.Security.StaffRoles.IsStaff(currentUser);
+        canExportPdf = isAdmin
+            || API.HR.Node.Security.StaffRoles.All.Any(currentUser.IsInRole)
+            || canViewEmployees
+            || canEditEmployees
+            || API.HR.Node.Security.PermissionResolver.HasPermission(currentUser, API.HR.Node.Security.Permissions.DashboardView)
+            || API.HR.Node.Security.PermissionResolver.HasPermission(currentUser, API.HR.Node.Security.Permissions.ReportsView);
         canManageLifecycle = canEditEmployees;
         currentUserName = currentUser.Identity?.Name ?? "User";
 
@@ -7555,7 +7617,7 @@
 
     private async Task ExportPdfAsync()
     {
-        if (employee is null || isExportingPdf || !isAdmin) return;
+        if (employee is null || isExportingPdf || !canExportPdf) return;
 
         try
         {
@@ -9527,10 +9589,20 @@
     private string? sensitiveUnlockError;
     private bool isVerifyingSensitivePassword = false;
     private bool pendingOpenUpdateBalancesAfterUnlock = false;
+    private bool currentUserAuthModeChecked = false;
+    private bool isCurrentUserExternalMicrosoft = false;
+    private bool currentUserHasLocalPassword = true;
 
     private sealed class WindowsHelloVerifyResult
     {
         public bool Success { get; set; }
+        public string? Error { get; set; }
+    }
+
+    private sealed class MicrosoftReauthPopupResult
+    {
+        public bool Success { get; set; }
+        public string? Token { get; set; }
         public string? Error { get; set; }
     }
 
@@ -9613,6 +9685,97 @@
         pendingOpenUpdateBalancesAfterUnlock = openUpdateBalancesAfter;
         sensitiveComputerUsername = currentUserName;
         showSensitiveUnlockModal = true;
+        if (!currentUserAuthModeChecked)
+        {
+            _ = EnsureCurrentUserAuthModeCheckedAsync();
+        }
+    }
+
+    private async Task EnsureCurrentUserAuthModeCheckedAsync()
+    {
+        try
+        {
+            var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+            var claimsUser = authState.User;
+            var userId = claimsUser.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+            var username = claimsUser.Identity?.Name ?? currentUserName;
+
+            using var scope = ScopeFactory.CreateScope();
+            var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+            ApplicationUser? dbUser = null;
+            if (!string.IsNullOrWhiteSpace(userId))
+            {
+                dbUser = await userManager.FindByIdAsync(userId);
+            }
+            if (dbUser == null && !string.IsNullOrWhiteSpace(username))
+            {
+                dbUser = await userManager.FindByNameAsync(username)
+                      ?? await userManager.FindByEmailAsync(username);
+            }
+
+            if (dbUser != null)
+            {
+                var logins = await userManager.GetLoginsAsync(dbUser);
+                isCurrentUserExternalMicrosoft = logins.Any(l =>
+                    string.Equals(l.LoginProvider, "Microsoft", StringComparison.OrdinalIgnoreCase));
+                currentUserHasLocalPassword = await userManager.HasPasswordAsync(dbUser);
+            }
+
+            currentUserAuthModeChecked = true;
+            await InvokeAsync(StateHasChanged);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogDebug(ex, "Could not resolve external login mode for sensitive unlock.");
+        }
+    }
+
+    private async Task TriggerMicrosoftPopupUnlockAsync()
+    {
+        if (string.IsNullOrWhiteSpace(pendingSensitiveKey)) return;
+
+        isVerifyingSensitivePassword = true;
+        sensitiveUnlockError = null;
+        try
+        {
+            var res = await JSRuntime.InvokeAsync<MicrosoftReauthPopupResult>(
+                "passkeyHelper.openMicrosoftReauthPopup");
+
+            if (res is { Success: true } && !string.IsNullOrWhiteSpace(res.Token))
+            {
+                var cacheKey = $"ms-reauth:{res.Token}";
+                var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+                var currentUserId = authState.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+
+                if (MemoryCache.TryGetValue(cacheKey, out string? verifiedUserId) &&
+                    !string.IsNullOrWhiteSpace(currentUserId) &&
+                    string.Equals(verifiedUserId, currentUserId, StringComparison.OrdinalIgnoreCase))
+                {
+                    MemoryCache.Remove(cacheKey);
+                    CompleteSensitiveUnlock();
+                    return;
+                }
+
+                sensitiveUnlockError = "تعذّر تأكيد رمز التحقق من السيرفر. يرجى المحاولة مجدداً.";
+            }
+            else if (!string.IsNullOrWhiteSpace(res?.Error))
+            {
+                sensitiveUnlockError = res.Error;
+            }
+            else
+            {
+                sensitiveUnlockError = "تعذّر إكمال التحقق عبر حساب Microsoft.";
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Microsoft popup re-authentication failed.");
+            sensitiveUnlockError = "حدث خطأ أثناء فتح نافذة التحقق عبر Microsoft.";
+        }
+        finally
+        {
+            isVerifyingSensitivePassword = false;
+        }
     }
 
     private void LockSensitiveValue(string key)

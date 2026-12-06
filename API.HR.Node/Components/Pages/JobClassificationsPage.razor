@@ -556,7 +556,7 @@
             var base64 = Convert.ToBase64String(bytes);
             var filename = $"دليل_العناوين_والعوائل_الوظيفية_{DateTime.Now:yyyyMMdd_HHmm}.csv";
 
-            await JS.InvokeVoidAsync("downloadFileFromBase64", filename, "text/csv;charset=utf-8", base64);
+            await JS.InvokeVoidAsync("downloadBase64File", "text/csv;charset=utf-8", base64, filename);
             Toast.Success("تم تصدير ملف CSV بنجاح.");
         }
         catch (Exception ex)

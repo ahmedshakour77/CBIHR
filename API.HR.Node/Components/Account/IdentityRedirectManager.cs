@@ -10,7 +10,7 @@ namespace API.HR.Node.Components.Account
 
         private static readonly CookieBuilder StatusCookieBuilder = new()
         {
-            SameSite = SameSiteMode.Strict,
+            SameSite = SameSiteMode.Unspecified,
             HttpOnly = true,
             IsEssential = true,
             MaxAge = TimeSpan.FromSeconds(5),

@@ -61,6 +61,7 @@ public sealed class EmployeeBalanceTransaction
     /// <summary>
     /// مفتاح عدم التكرار (Idempotency Key) لمنع تكرار الحركة عند محاولات الإرسال المتعددة
     /// </summary>
+    [NotMapped]
     [MaxLength(128)]
     public string? IdempotencyKey { get; set; }
 

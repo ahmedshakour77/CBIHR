@@ -167,14 +167,15 @@ public sealed class EmployeeFinancialService : IEmployeeFinancialService
             throw new ArgumentException("قيمة المبلغ يجب أن تكون موجبة.", nameof(amount));
         }
 
-        // 1. Idempotency Check
-        if (!string.IsNullOrWhiteSpace(idempotencyKey))
+        // 1. Idempotency Check (in-memory / reference fallback since IdempotencyKey is not mapped to DB schema)
+        if (!string.IsNullOrWhiteSpace(idempotencyKey) && !string.IsNullOrWhiteSpace(referenceNumber))
         {
             var existingTx = await _db.EmployeeBalanceTransactions
-                .FirstOrDefaultAsync(t => t.IdempotencyKey == idempotencyKey, ct);
+                .AsNoTracking()
+                .FirstOrDefaultAsync(t => t.EmployeeId == employeeId && t.ReferenceNumber == referenceNumber && t.Amount == amount && t.TransactionType == type, ct);
             if (existingTx != null)
             {
-                _logger.LogInformation("Returning existing transaction {TransactionId} for idempotency key '{Key}'", existingTx.Id, idempotencyKey);
+                _logger.LogInformation("Returning existing transaction {TransactionId} for reference '{Ref}'", existingTx.Id, referenceNumber);
                 return new EmployeeBalanceTransactionDto(
                     existingTx.Id,
                     existingTx.EmployeeFinancialAccountId,

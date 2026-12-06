@@ -132,3 +132,7 @@ window.downloadBase64File = function (contentType, base64Data, filename) {
         return false;
     }
 };
+
+window.downloadFileFromBase64 = function (filename, contentType, base64Data) {
+    return window.downloadBase64File(contentType, base64Data, filename);
+};

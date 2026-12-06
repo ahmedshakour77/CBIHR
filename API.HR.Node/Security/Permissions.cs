@@ -11,6 +11,9 @@ public static class Permissions
     public const string FormationDashboardView = "FormationDashboard.View";
     public const string FormationDashboardEdit = "FormationDashboard.Edit";
 
+    public const string AllFormationsView = "AllFormations.View";
+    public const string AllFormationsEdit = "AllFormations.Edit";
+
     public const string ReportsView = "Reports.View";
     public const string ReportsEdit = "Reports.Edit";
 

@@ -6,12 +6,16 @@
 @using API.HR.Node.Data
 @using API.HR.Node.Services
 @using API.HR.Node.Services.Localization
+@using API.HR.Node.Services.Pdf
+@using ClosedXML.Excel
+@using QuestPDF.Fluent
 @implements IAsyncDisposable
 @inject IDbContextFactory<ApplicationDbContext> DbFactory
 @inject NavigationManager NavigationManager
 @inject IToastService Toast
 @inject ILanguageService Lang
 @inject IJSRuntime JS
+@inject IWebHostEnvironment WebHostEnv
 @rendermode InteractiveServer
 
 <PageTitle>استحقاق العناوين والترقيات الوظيفية | الموظف ٣٦٠°   </PageTitle>
@@ -133,15 +137,19 @@
                 <Icon Name="arrow-path" Size="sm" Class="@(isLoading ? "hr-spin" : "")" />
                 <span>إعادة احتساب</span>
             </button>
+            <button type="button" class="hr-btn hr-btn-primary" @onclick="ExportExcelAsync" disabled="@(FilteredPredictions.Count == 0 || isExporting)" title="تصدير النتائج المفلترة إلى ملف Excel (.xlsx)">
+                <Icon Name="document-arrow-down" Size="sm" />
+                <span>تصدير Excel (@FilteredPredictions.Count)</span>
+            </button>
+            <button type="button" class="hr-btn hr-btn-secondary" @onclick="ExportHrStatisticsPdfAsync" disabled="@(isLoading || isExporting)" title="تصدير إحصائيات الشاغل والمشغول ومؤشرات الموارد البشرية كملف PDF رسمي">
+                <Icon Name="printer" Size="sm" />
+                <span>تقرير إحصائيات الشاغل والمشغول (PDF)</span>
+            </button>
             <button type="button" class="hr-btn hr-btn-secondary" @onclick="ExportCsvAsync" disabled="@(FilteredPredictions.Count == 0)" title="تصدير النتائج إلى ملف CSV">
                 <Icon Name="document-arrow-down" Size="sm" />
-                <span>تصدير CSV</span>
+                <span>CSV</span>
             </button>
-            <a href="/data-import" class="hr-btn hr-btn-secondary" title="مركز استيراد ملفات الإكسل">
-                <Icon Name="arrow-up-tray" Size="sm" />
-                <span>استيراد بيانات</span>
-            </a>
-            <a href="/admin/job-classifications" class="hr-btn hr-btn-primary" title="الانتقال إلى دليل ومكنز العناوين والعوائل الوظيفية">
+            <a href="/admin/job-classifications" class="hr-btn hr-btn-secondary" title="الانتقال إلى دليل ومكنز العناوين والعوائل الوظيفية">
                 <Icon Name="briefcase" Size="sm" />
                 <span>دليل العناوين والعوائل</span>
             </a>
@@ -211,11 +219,11 @@
                 </span>
             </div>
             <div style="display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap;">
-                <span class="hr-badge hr-badge--accent" title="الدرجات العليا 1 و2 و3 و4 و5 تتطلب إكمال 5 مراحل للترفيع">
-                    الدرجات العليا (1 - 5): استحقاق بعد 5 مراحل
+                <span class="hr-badge hr-badge--accent" title="الدرجات العليا 1-5 سقفها 5 سنوات بالدرجة، وتكون الترقية بالعلاوة السادسة">
+                    الدرجات العليا (1 - 5): سقف 5 سنوات (الترقية بالعلاوة السادسة)
                 </span>
-                <span class="hr-badge hr-badge--subtle" title="الدرجات 6 و7 و8 و9 و10 تتطلب إكمال 4 مراحل للترفيع">
-                    الدرجات (6 - 10): استحقاق بعد 4 مراحل
+                <span class="hr-badge hr-badge--subtle" title="الدرجات 6-10 سقفها 4 سنوات بالدرجة، وتكون الترقية بالعلاوة الخامسة">
+                    الدرجات (6 - 10): سقف 4 سنوات (الترقية بالعلاوة الخامسة)
                 </span>
             </div>
         </div>
@@ -376,6 +384,24 @@
                     </button>
                 }
 
+                <button type="button"
+                        class="hr-btn hr-btn-primary hr-btn-sm"
+                        @onclick="ExportExcelAsync"
+                        disabled="@(FilteredPredictions.Count == 0 || isExporting)"
+                        title="سحب تقرير Excel (.xlsx) للنتائج المفلترة حالياً">
+                    <Icon Name="document-arrow-down" Size="xs" />
+                    <span>سحب تقرير إكسل (@FilteredPredictions.Count)</span>
+                </button>
+
+                <button type="button"
+                        class="hr-btn hr-btn-secondary hr-btn-sm"
+                        @onclick="ExportHrStatisticsPdfAsync"
+                        disabled="@(isLoading || isExporting)"
+                        title="تحميل إحصائيات الشاغل والمشغول ومؤشرات الموارد البشرية بملف PDF">
+                    <Icon Name="printer" Size="xs" />
+                    <span>إحصائيات الشاغل والمشغول PDF</span>
+                </button>
+
                 <div style="margin-inline-start: auto; font-size: var(--fs-caption); color: var(--text-muted); display: flex; align-items: center; gap: 0.5rem;">
                     <span>المطابق: <strong>@FilteredPredictions.Count</strong> من <strong>@predictionsList.Count</strong></span>
                     <span style="opacity: 0.4;">|</span>
@@ -395,7 +421,7 @@
             <div style="margin-block-start: 0.75rem; padding: 0.5rem 0.75rem; background: var(--surface-sunken); border-radius: var(--radius-sm); font-size: var(--fs-caption); color: var(--text-muted); display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
                 <Icon Name="information-circle" Size="xs" Class="text-info" />
                 <span>
-                    <strong>القاعدة الفنية المعتمدة:</strong> كتب الشكر تحتسب من تاريخ <em>آخر علاوة سنوية</em> بسقف لا يزيد عن <strong>3 أشهر</strong> | العقوبات تحصر وتؤخر ضمن <em>فترة العنوان الحالي</em> (من تاريخ آخر عنوان).
+                    <strong>القاعدة الفنية المعتمدة:</strong> الترقية تكون في <strong>العلاوة الخامسة</strong> للسقف <strong>4 سنوات</strong> بالدرجة (الدرجات 6–10)، وفي <strong>العلاوة السادسة</strong> للسقف <strong>5 سنوات</strong> بالدرجة (الدرجات 1–5) وهكذا (العلاوة = السقف + 1) | كتب الشكر تحتسب من تاريخ <em>آخر علاوة سنوية</em> بسقف <strong>3 أشهر</strong> | العقوبات تحصر وتؤخر ضمن <em>فترة العنوان الحالي</em>.
                 </span>
             </div>
         </div>
@@ -456,15 +482,15 @@
                                             <span class="hr-badge">@p.GradeName</span>
                                             <span class="hr-badge hr-badge--subtle">المرحلة @(p.CurrentStageNum > 0 ? p.CurrentStageNum.ToString() : p.StageName)</span>
                                         </div>
-                                        <div class="hr-stage-bar" title="المرحلة @p.CurrentStageNum من @p.RequiredServiceYears (المطلوبة للترقية)">
-                                            @for (int i = 1; i <= p.RequiredServiceYears; i++)
+                                        <div class="hr-stage-bar" title="المرحلة @p.CurrentStageNum من العلاوة المؤهلة @p.QualifyingAllowanceNum (سقف @p.RequiredServiceYears سنوات بالدرجة)">
+                                            @for (int i = 1; i <= p.QualifyingAllowanceNum; i++)
                                             {
                                                 var isFilled = i <= p.CurrentStageNum;
                                                 <span class="hr-stage-segment @(isFilled ? "hr-stage-segment--active" : "")"></span>
                                             }
                                         </div>
                                         <div style="font-size: 0.7rem; color: var(--text-muted); margin-top: 2px;">
-                                            @p.CurrentStageNum / @p.RequiredServiceYears مراحل
+                                            سقف @p.RequiredServiceYears س · الترقية بالعلاوة @p.QualifyingAllowanceNum (الحالية: @p.CurrentStageNum)
                                         </div>
                                     </td>
 
@@ -565,7 +591,7 @@
                                                 @p.PredictedDueDate.Value.ToString("yyyy/MM/dd")
                                             </div>
                                             <div style="font-size: 0.75rem; color: var(--text-muted);">
-                                                سُلّم: @p.RequiredServiceYears سنوات (مرحلة @p.RequiredServiceYears)
+                                                سقف @p.RequiredServiceYears سنوات (العلاوة @p.QualifyingAllowanceNum)
                                             </div>
                                         }
                                         else
@@ -654,7 +680,7 @@
     }
     else
     {
-        @* Tab 2: Job Titles Dictionary & Classifications *@
+        @* Tab 2: Job Titles Dictionary & Classifications (الشاغل والمشغول) *@
         <div class="hr-card" style="padding: 1.25rem; margin-block-end: var(--s-3);">
             <div style="display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap;">
                 <div style="flex: 1 1 240px; min-width: 220px; position: relative;">
@@ -668,8 +694,37 @@
                         <Icon Name="magnifying-glass" Size="xs" />
                     </span>
                 </div>
-                <div style="margin-inline-start: auto; font-size: var(--fs-caption); color: var(--text-muted);">
-                    عدد العناوين: <strong>@FilteredJobTitles.Count</strong>
+
+                <div style="flex: 0 1 220px; min-width: 180px;">
+                    <select aria-label="تصفية حسب الشاغل والمشغول" class="hr-input" @bind="titleOccupancyFilter">
+                        <option value="all">الكل: مشغول وشاغر (@jobTitlesList.Count)</option>
+                        <option value="occupied">العناوين المشغولة فقط (@jobTitlesList.Count(j => j.Employees.Count > 0))</option>
+                        <option value="vacant">العناوين الشاغرة فقط (@jobTitlesList.Count(j => j.Employees.Count == 0))</option>
+                    </select>
+                </div>
+
+                <button type="button"
+                        class="hr-btn hr-btn-primary hr-btn-sm"
+                        @onclick="ExportExcelAsync"
+                        disabled="@(isExporting)"
+                        title="سحب تقرير Excel (.xlsx) يشمل الاستحقاقات والشاغل والمشغول">
+                    <Icon Name="document-arrow-down" Size="xs" />
+                    <span>تقرير إكسل (.xlsx)</span>
+                </button>
+
+                <button type="button"
+                        class="hr-btn hr-btn-secondary hr-btn-sm"
+                        @onclick="ExportHrStatisticsPdfAsync"
+                        disabled="@(isExporting)"
+                        title="تحميل تقرير إحصائيات الشاغل والمشغول والموارد البشرية بملف PDF">
+                    <Icon Name="printer" Size="xs" />
+                    <span>تقرير الشاغل والمشغول (PDF)</span>
+                </button>
+
+                <div style="margin-inline-start: auto; font-size: var(--fs-caption); color: var(--text-muted); display: flex; gap: 0.5rem; align-items: center;">
+                    <span class="hr-badge hr-badge--ok">مشغول: @jobTitlesList.Count(j => j.Employees.Count > 0)</span>
+                    <span class="hr-badge hr-badge--warn">شاغر: @jobTitlesList.Count(j => j.Employees.Count == 0)</span>
+                    <span>المعروض: <strong>@FilteredJobTitles.Count</strong></span>
                 </div>
             </div>
         </div>
@@ -782,14 +837,14 @@
                         </div>
                         <div style="display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap;">
                             <span class="hr-badge @(p.CurrentGradeNum <= 5 ? "hr-badge--accent" : "hr-badge--subtle")">
-                                @(p.CurrentGradeNum <= 5 ? "درجات عليا (1-5): استحقاق بعد 5 مراحل" : "درجات (6-10): استحقاق بعد 4 مراحل")
+                                @(p.CurrentGradeNum <= 5 ? $"درجات عليا (1-5): سقف {p.RequiredServiceYears} سنوات (الترقية بالعلاوة {p.QualifyingAllowanceNum})" : $"درجات (6-10): سقف {p.RequiredServiceYears} سنوات (الترقية بالعلاوة {p.QualifyingAllowanceNum})")
                             </span>
                             <span class="hr-badge hr-badge--subtle">حالة الموظف: @p.EmployeeStatusName</span>
                         </div>
                     </div>
 
                     <div style="font-size: var(--fs-caption); color: var(--text-muted);">
-                        رسم بياني زمني يوضح كيفية احتساب الاستحقاق مرحلة بمرحلة انطلاقاً من المرحلة التي يشغلها الموظف حالياً (@p.CurrentStageNum) وحتى بلوغ المرحلة المؤهلة للترفيع (@p.RequiredServiceYears مراحل)، مع تطبيق أثر كتب الشكر والعقوبات حتى الموعد النهائي.
+                        رسم بياني زمني يوضح كيفية احتساب الاستحقاق علاوة بعلاوة انطلاقاً من المرحلة التي يشغلها الموظف حالياً (@p.CurrentStageNum) وحتى بلوغ العلاوة المؤهلة للترقية (العلاوة @p.QualifyingAllowanceNum لإكمال سقف @p.RequiredServiceYears سنوات بالدرجة)، مع تطبيق أثر كتب الشكر والعقوبات حتى الموعد النهائي.
                     </div>
 
                     @* Timeline Flow *@
@@ -856,8 +911,8 @@
                         <span>2. متطلبات السلم الوظيفي والعنوان القادم</span>
                     </div>
                     <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0.75rem; font-size: var(--fs-caption);">
-                        <div>سنوات الخدمة المقررة بالدرجة: <strong>@p.RequiredServiceYears سنوات</strong></div>
-                        <div>المرحلة المؤهلة للترفيع: <strong>المرحلة @p.RequiredServiceYears</strong></div>
+                        <div>سقف السنوات المقررة بالدرجة: <strong>@p.RequiredServiceYears سنوات</strong></div>
+                        <div>العلاوة المؤهلة للترقية: <strong>العلاوة @p.QualifyingAllowanceNum (المرحلة @p.QualifyingAllowanceNum)</strong></div>
                         <div>العنوان القادم المتوقع: <strong>@p.NextJobTitleName</strong></div>
                         <div>الدرجة القادمة: <strong>@p.NextGradeName</strong></div>
                     </div>
@@ -1074,6 +1129,8 @@
 
     // Titles Tab state
     private string titleSearchQuery = "";
+    private string titleOccupancyFilter = "all";
+    private bool isExporting = false;
 
     // Detail Modal state
     private EmployeePrediction? selectedEmployeePrediction;
@@ -1127,6 +1184,7 @@
         public DateOnly? TitlePeriodStartDate { get; set; }
 
         public int RequiredServiceYears { get; set; } = 4;
+        public int QualifyingAllowanceNum => RequiredServiceYears + 1;
         public bool IsStagnated { get; set; } = false;
 
         // Appreciation letters in active allowance year
@@ -1312,17 +1370,17 @@
             pred.CurrentGradeNum = currentGradeNum;
             pred.CurrentStageNum = currentStageNum;
 
-            // 2. سنوات الخدمة والمراحل المقررة في الدرجة (استحقاق العنوان):
-            // يكون بعد خمس مراحل في الدرجات العليا من 1-5، ويكون 4 مراحل في الدرجات من 6-10
+            // 2. سقف السنوات في الدرجة والعلاوة المؤهلة للترقية:
+            // الترقية تكون بالعلاوة الخامسة للسقف 4 سنوات بالدرجة، وبالعلاوة السادسة للسقف 5 سنوات بالدرجة، وهكذا (العلاوة = السقف + 1)
             int reqYears;
             if (currentGradeNum >= 1 && currentGradeNum <= 5)
             {
-                // الدرجات العليا 1 - 5: خمس مراحل (5 سنوات)
+                // الدرجات العليا 1 - 5: سقف 5 سنوات بالدرجة (الترقية بالعلاوة السادسة)
                 reqYears = 5;
             }
             else if (currentGradeNum >= 6 && currentGradeNum <= 10)
             {
-                // الدرجات من 6 - 10: أربع مراحل (4 سنوات)
+                // الدرجات من 6 - 10: سقف 4 سنوات بالدرجة (الترقية بالعلاوة الخامسة)
                 reqYears = 4;
             }
             else
@@ -1336,7 +1394,7 @@
             }
 
             pred.RequiredServiceYears = reqYears;
-            int qualifyingStage = reqYears;
+            int qualifyingStage = reqYears + 1; // العلاوة الخامسة (5) لسقف 4 سنوات، والعلاوة السادسة (6) لسقف 5 سنوات، وهكذا
 
             // 3. فحص التسكين الوظيفي والعنوان القادم
             if (currentGradeNum > 1)
@@ -1472,11 +1530,13 @@
             else
             {
                 // أ) إذا توفر تاريخ آخر علاوة:
+                // المرحلة 1 هي بداية الدرجة؛ إكمال 4 سنوات يكون عند نيل العلاوة الخامسة (المرحلة 5)، وإكمال 5 سنوات يكون عند نيل العلاوة السادسة (المرحلة 6) وهكذا
                 if (emp.LastAllowanceDate.HasValue)
                 {
                     if (currentStageNum >= qualifyingStage)
                     {
-                        baseDueDate = emp.LastAllowanceDate.Value.AddYears(1);
+                        // الموظف بلغ أو تجاوز العلاوة المؤهلة للترقية بالفعل
+                        baseDueDate = emp.LastAllowanceDate.Value;
                     }
                     else if (currentStageNum > 0)
                     {
@@ -1485,7 +1545,7 @@
                     }
                     else
                     {
-                        baseDueDate = emp.LastAllowanceDate.Value.AddYears(1);
+                        baseDueDate = emp.LastAllowanceDate.Value.AddYears(reqYears);
                     }
                 }
                 // ب) إذا لم يتوفر تاريخ العلاوة ولكن توفر تاريخ آخر عنوان:
@@ -1493,7 +1553,7 @@
                 {
                     if (currentStageNum >= qualifyingStage)
                     {
-                        baseDueDate = emp.LastJobTitleDate.Value.AddYears(1);
+                        baseDueDate = emp.LastJobTitleDate.Value;
                     }
                     else if (currentStageNum > 0)
                     {
@@ -1594,17 +1654,15 @@
                 var nextStep = new TimelineStageStep
                 {
                     StageNumber = stage,
-                    Title = isQualifying ? $"المرحلة {stage} (المؤهلة للترقية)" : $"المرحلة {stage}",
-                    Subtitle = isQualifying ? $"إكمال شرط الدرجة ({qualifyingStage} مراحل)" : "علاوة سنوية دورية",
+                    Title = isQualifying ? $"العلاوة {stage} (المؤهلة للترقية)" : $"العلاوة {stage} (المرحلة {stage})",
+                    Subtitle = isQualifying ? $"إكمال سقف الدرجة ({pred.RequiredServiceYears} سنوات)" : "علاوة سنوية دورية",
                     EstimatedDate = stageDate,
                     StepType = isQualifying ? "qualifying" : "upcoming",
                     IconName = isQualifying ? "sparkles" : "arrow-trending-up",
-                    BadgeText = isQualifying ? "المرحلة المؤهلة" : $"+سنة (+{diffYears})",
+                    BadgeText = isQualifying ? $"العلاوة {stage} المؤهلة" : $"+سنة (+{diffYears})",
                     BadgeClass = isQualifying ? "hr-badge--accent" : "hr-badge--subtle",
                     Description = isQualifying
-                        ? (currentGradeNum <= 5
-                            ? "استيفاء شرط الـ 5 مراحل المقررة للدرجات العليا (1-5)"
-                            : "استيفاء شرط الـ 4 مراحل المقررة للدرجات (6-10)")
+                        ? $"بلوغ العلاوة {stage} وإكمال سقف الـ {pred.RequiredServiceYears} سنوات المقررة بالدرجة"
                         : "علاوة سنوية بعد اجتياز سنة خدمة إضافية",
                     IsQualifying = isQualifying
                 };
@@ -1613,19 +1671,18 @@
         }
         else if (currentStageNum >= qualifyingStage)
         {
-            // الموظف بالفعل بالمرحلة المؤهلة أو تجاوزها
-            DateOnly? nextAllowanceYear = currentStartDate?.AddYears(1);
+            // الموظف بالفعل بالعلاوة المؤهلة أو تجاوزها
             pred.TimelineSteps.Add(new TimelineStageStep
             {
                 StageNumber = currentStageNum,
-                Title = "إكمال السنة بالدرجة الحالية",
-                Subtitle = $"مستوفٍ لشرط الـ {qualifyingStage} مراحل",
-                EstimatedDate = nextAllowanceYear,
+                Title = $"بلوغ العلاوة {currentStageNum} بالدرجة الحالية",
+                Subtitle = $"مستوفٍ لسقف {pred.RequiredServiceYears} سنوات (العلاوة {qualifyingStage})",
+                EstimatedDate = currentStartDate,
                 StepType = "qualifying",
                 IconName = "check-circle",
-                BadgeText = "مراحل مستوفاة",
+                BadgeText = "العلاوة المؤهلة مستوفاة",
                 BadgeClass = "hr-badge--ok",
-                Description = $"الموظف استوفى متطلب السلم الوظيفي ({qualifyingStage} مراحل) وبانتظار الترفيع",
+                Description = $"الموظف بلغ العلاوة {qualifyingStage} وأكمل سقف ({pred.RequiredServiceYears} سنوات) المقرر للترقية",
                 IsQualifying = true
             });
         }
@@ -1815,18 +1872,28 @@
     {
         get
         {
-            if (string.IsNullOrWhiteSpace(titleSearchQuery))
+            var q = jobTitlesList.AsEnumerable();
+
+            if (titleOccupancyFilter == "occupied")
             {
-                return jobTitlesList;
+                q = q.Where(j => j.Employees.Count > 0);
+            }
+            else if (titleOccupancyFilter == "vacant")
+            {
+                q = q.Where(j => j.Employees.Count == 0);
             }
 
-            var term = titleSearchQuery.Trim();
-            return jobTitlesList.Where(j =>
-                j.Name.Contains(term, StringComparison.OrdinalIgnoreCase) ||
-                (j.Code != null && j.Code.Contains(term, StringComparison.OrdinalIgnoreCase)) ||
-                (j.JobFamily != null && j.JobFamily.Name.Contains(term, StringComparison.OrdinalIgnoreCase)) ||
-                (j.Grade != null && j.Grade.Name.Contains(term, StringComparison.OrdinalIgnoreCase)))
-                .ToList();
+            if (!string.IsNullOrWhiteSpace(titleSearchQuery))
+            {
+                var term = titleSearchQuery.Trim();
+                q = q.Where(j =>
+                    j.Name.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                    (j.Code != null && j.Code.Contains(term, StringComparison.OrdinalIgnoreCase)) ||
+                    (j.JobFamily != null && j.JobFamily.Name.Contains(term, StringComparison.OrdinalIgnoreCase)) ||
+                    (j.Grade != null && j.Grade.Name.Contains(term, StringComparison.OrdinalIgnoreCase)));
+            }
+
+            return q.ToList();
         }
     }
 
@@ -1839,6 +1906,363 @@
     private void CloseCalculationDetails()
     {
         selectedEmployeePrediction = null;
+    }
+
+    private string BuildActiveFiltersSummaryText()
+    {
+        var parts = new List<string> { $"حالة الكادر: {SelectedStatusDisplayName}" };
+        if (statusFilter != "all")
+        {
+            parts.Add($"حالة الاستحقاق: {statusFilter}");
+        }
+        if (!string.IsNullOrWhiteSpace(gradeFilter))
+        {
+            parts.Add($"الدرجة: {gradeFilter}");
+        }
+        if (!string.IsNullOrWhiteSpace(formationFilter))
+        {
+            parts.Add($"التشكيل: {formationFilter}");
+        }
+        if (!string.IsNullOrWhiteSpace(searchQuery))
+        {
+            parts.Add($"بحث: \"{searchQuery.Trim()}\"");
+        }
+        return string.Join(" | ", parts);
+    }
+
+    // Excel (.xlsx) Report Export for Filtered Results & Occupancy Statistics
+    private async Task ExportExcelAsync()
+    {
+        if (isExporting) return;
+        isExporting = true;
+        try
+        {
+            var list = FilteredPredictions;
+            if (list.Count == 0 && FilteredJobTitles.Count == 0)
+            {
+                Toast.Warning("لا توجد بيانات مطابقة لتصديرها.");
+                return;
+            }
+
+            using var workbook = new XLWorkbook();
+            workbook.RightToLeft = true;
+
+            // ==================== Sheet 1: Filtered Promotions & Allowances ====================
+            var ws1 = workbook.Worksheets.Add("تقرير الاستحقاق والترقيات");
+            ws1.RightToLeft = true;
+
+            ws1.Cell(1, 1).Value = "البنك المركزي العراقي — مديرية شؤون الموارد البشرية";
+            ws1.Range(1, 1, 1, 21).Merge().Style
+                .Font.SetBold(true).Font.SetFontSize(13)
+                .Fill.SetBackgroundColor(XLColor.FromHtml("#0f2942"))
+                .Font.SetFontColor(XLColor.White)
+                .Alignment.SetHorizontal(XLAlignmentHorizontalValues.Center);
+
+            ws1.Cell(2, 1).Value = $"تقرير استحقاقات العناوين والترقيات والعلاوات ({BuildActiveFiltersSummaryText()}) — العدد المطابق: {list.Count} موظف";
+            ws1.Range(2, 1, 2, 21).Merge().Style
+                .Font.SetBold(true).Font.SetFontSize(10)
+                .Fill.SetBackgroundColor(XLColor.FromHtml("#f1f5f9"))
+                .Alignment.SetHorizontal(XLAlignmentHorizontalValues.Center);
+
+            string[] headers1 =
+            [
+                "#",
+                "الرقم الوظيفي",
+                "اسم الموظف",
+                "حالة الموظف",
+                "التشكيل الإداري",
+                "العنوان الوظيفي الحالي",
+                "الدرجة الحالية",
+                "المرحلة الحالية",
+                "سقف الدرجة (سنوات)",
+                "العلاوة المؤهلة للترقية",
+                "العنوان القادم المتوقع",
+                "الدرجة القادمة",
+                "تاريخ آخر علاوة",
+                "تاريخ آخر عنوان",
+                "عدد كتب الشكر",
+                "القِدم الفعلي (شهر)",
+                "القِدم المعتمد (سقف 3 أشهر)",
+                "عدد العقوبات",
+                "التأخير بالعقوبات (شهر)",
+                "موعد الاستحقاق المتوقع",
+                "حالة الاستحقاق"
+            ];
+
+            for (int c = 0; c < headers1.Length; c++)
+            {
+                var cell = ws1.Cell(4, c + 1);
+                cell.Value = headers1[c];
+                cell.Style.Font.SetBold(true);
+                cell.Style.Fill.SetBackgroundColor(XLColor.FromHtml("#1e293b"));
+                cell.Style.Font.SetFontColor(XLColor.White);
+                cell.Style.Alignment.SetHorizontal(XLAlignmentHorizontalValues.Center);
+                cell.Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
+            }
+
+            int r = 5;
+            int seq = 1;
+            foreach (var item in list)
+            {
+                ws1.Cell(r, 1).Value = seq++;
+                ws1.Cell(r, 2).Value = item.EmployeeID;
+                ws1.Cell(r, 3).Value = item.EmployeeName;
+                ws1.Cell(r, 4).Value = item.EmployeeStatusName;
+                ws1.Cell(r, 5).Value = item.FormationName;
+                ws1.Cell(r, 6).Value = item.JobTitleName;
+                ws1.Cell(r, 7).Value = item.GradeName;
+                ws1.Cell(r, 8).Value = item.CurrentStageNum > 0 ? $"المرحلة {item.CurrentStageNum}" : item.StageName;
+                ws1.Cell(r, 9).Value = item.RequiredServiceYears;
+                ws1.Cell(r, 10).Value = $"العلاوة {item.QualifyingAllowanceNum}";
+                ws1.Cell(r, 11).Value = item.NextJobTitleName;
+                ws1.Cell(r, 12).Value = item.NextGradeName;
+                ws1.Cell(r, 13).Value = item.LastAllowanceDate?.ToString("yyyy/MM/dd") ?? "—";
+                ws1.Cell(r, 14).Value = item.LastJobTitleDate?.ToString("yyyy/MM/dd") ?? "—";
+                ws1.Cell(r, 15).Value = item.LettersCount;
+                ws1.Cell(r, 16).Value = item.RawSeniorityMonths;
+                ws1.Cell(r, 17).Value = item.EffectiveSeniorityMonths;
+                ws1.Cell(r, 18).Value = item.PenaltiesCount;
+                ws1.Cell(r, 19).Value = item.DelayMonths;
+                ws1.Cell(r, 20).Value = item.PredictedDueDate?.ToString("yyyy/MM/dd") ?? (item.IsDismissed ? "محظور" : "—");
+                ws1.Cell(r, 21).Value = item.Status;
+
+                var rowRange = ws1.Range(r, 1, r, 21);
+                rowRange.Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
+                rowRange.Style.Border.InsideBorder = XLBorderStyleValues.Thin;
+                if (item.IsDueNow)
+                {
+                    rowRange.Style.Fill.SetBackgroundColor(XLColor.FromHtml("#ecfdf5"));
+                }
+                else if (item.IsDismissed)
+                {
+                    rowRange.Style.Fill.SetBackgroundColor(XLColor.FromHtml("#fef2f2"));
+                }
+                r++;
+            }
+
+            ws1.Columns().AdjustToContents();
+
+            // ==================== Sheet 2: Job Titles Occupancy (الشاغل والمشغول) ====================
+            var ws2 = workbook.Worksheets.Add("إحصائيات الشاغل والمشغول");
+            ws2.RightToLeft = true;
+
+            int occupiedCount = jobTitlesList.Count(j => j.Employees.Count > 0);
+            int vacantCount = jobTitlesList.Count - occupiedCount;
+
+            ws2.Cell(1, 1).Value = $"ملخص الشاغل والمشغول للعناوين الوظيفية — إجمالي العناوين: {jobTitlesList.Count} | المشغول: {occupiedCount} | الشاغر: {vacantCount}";
+            ws2.Range(1, 1, 1, 7).Merge().Style
+                .Font.SetBold(true).Font.SetFontSize(11)
+                .Fill.SetBackgroundColor(XLColor.FromHtml("#0f2942"))
+                .Font.SetFontColor(XLColor.White)
+                .Alignment.SetHorizontal(XLAlignmentHorizontalValues.Center);
+
+            string[] headers2 = ["#", "رمز العنوان", "العنوان الوظيفي", "العائلة الوظيفية", "الدرجة المعتمدة", "حالة الإشغال", "عدد الموظفين الشاغلين"];
+            for (int c = 0; c < headers2.Length; c++)
+            {
+                var cell = ws2.Cell(3, c + 1);
+                cell.Value = headers2[c];
+                cell.Style.Font.SetBold(true);
+                cell.Style.Fill.SetBackgroundColor(XLColor.FromHtml("#1e293b"));
+                cell.Style.Font.SetFontColor(XLColor.White);
+                cell.Style.Alignment.SetHorizontal(XLAlignmentHorizontalValues.Center);
+            }
+
+            int r2 = 4;
+            int seq2 = 1;
+            foreach (var jt in FilteredJobTitles.OrderByDescending(j => j.Employees.Count).ThenBy(j => j.Name))
+            {
+                bool isOcc = jt.Employees.Count > 0;
+                ws2.Cell(r2, 1).Value = seq2++;
+                ws2.Cell(r2, 2).Value = jt.Code ?? "—";
+                ws2.Cell(r2, 3).Value = jt.Name;
+                ws2.Cell(r2, 4).Value = jt.JobFamily?.Name ?? "—";
+                ws2.Cell(r2, 5).Value = jt.Grade?.Name ?? "—";
+                ws2.Cell(r2, 6).Value = isOcc ? "مشغول" : "شاغر";
+                ws2.Cell(r2, 7).Value = jt.Employees.Count;
+
+                var rng2 = ws2.Range(r2, 1, r2, 7);
+                rng2.Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
+                rng2.Style.Border.InsideBorder = XLBorderStyleValues.Thin;
+                r2++;
+            }
+
+            ws2.Columns().AdjustToContents();
+
+            using var ms = new MemoryStream();
+            workbook.SaveAs(ms);
+            var base64 = Convert.ToBase64String(ms.ToArray());
+            var filename = $"تقرير_الاستحقاق_والشاغل_والمشغول_{DateTime.Now:yyyyMMdd_HHmm}.xlsx";
+
+            await JS.InvokeVoidAsync("downloadBase64File", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", base64, filename);
+            Toast.Success($"تم تصدير تقرير الإكسل ({list.Count} موظف) بنجاح.");
+        }
+        catch (Exception ex)
+        {
+            Toast.Danger($"فشل تصدير ملف الإكسل: {ex.Message}");
+        }
+        finally
+        {
+            isExporting = false;
+        }
+    }
+
+    // PDF Report Export for HR & Occupancy Statistics (الشاغل والمشغول ومؤشرات الموارد البشرية)
+    private async Task ExportHrStatisticsPdfAsync()
+    {
+        if (isExporting) return;
+        isExporting = true;
+        try
+        {
+            byte[]? logoBytes = null;
+            var logoPath = Path.Combine(WebHostEnv.WebRootPath ?? "", "images", "cbi-logo.png");
+            if (File.Exists(logoPath))
+            {
+                logoBytes = await File.ReadAllBytesAsync(logoPath);
+            }
+
+            var filteredPreds = FilteredPredictions;
+            var dueByTitleId = predictionsList
+                .Where(p => p.IsDueNow && p.Employee.JobTitleId.HasValue)
+                .GroupBy(p => p.Employee.JobTitleId!.Value)
+                .ToDictionary(g => g.Key, g => g.Count());
+
+            int occupiedTitles = jobTitlesList.Count(j => j.Employees.Count > 0);
+            int vacantTitles = jobTitlesList.Count - occupiedTitles;
+
+            var familyGroups = jobTitlesList
+                .GroupBy(j => j.JobFamily?.Name ?? "غير مصنف ضمن عائلة")
+                .Select(g => new JobFamilyStatRow
+                {
+                    FamilyName = g.Key,
+                    TotalTitles = g.Count(),
+                    OccupiedTitles = g.Count(x => x.Employees.Count > 0),
+                    VacantTitles = g.Count(x => x.Employees.Count == 0),
+                    TotalEmployees = g.Sum(x => x.Employees.Count),
+                    DueNowEmployees = g.Sum(x => dueByTitleId.TryGetValue(x.Id, out var c) ? c : 0)
+                })
+                .OrderByDescending(f => f.TotalEmployees)
+                .ThenByDescending(f => f.TotalTitles)
+                .ToList();
+
+            var gradeStats = new List<GradeStatRow>();
+            for (int gNum = 1; gNum <= 10; gNum++)
+            {
+                int ceiling = gNum <= 5 ? 5 : 4;
+                var titlesInG = jobTitlesList.Where(j => ParseGradeNumber(j.Grade?.Code ?? j.Grade?.Name) == gNum).ToList();
+                var predsInG = predictionsList.Where(p => p.CurrentGradeNum == gNum).ToList();
+
+                gradeStats.Add(new GradeStatRow
+                {
+                    GradeNum = gNum,
+                    GradeName = $"الدرجة {gNum}",
+                    CeilingYears = ceiling,
+                    QualifyingAllowanceNum = ceiling + 1,
+                    TotalTitlesInGrade = titlesInG.Count,
+                    OccupiedTitlesInGrade = titlesInG.Count(j => j.Employees.Count > 0),
+                    VacantTitlesInGrade = titlesInG.Count(j => j.Employees.Count == 0),
+                    EmployeesCount = predsInG.Count,
+                    DueNowCount = predsInG.Count(p => p.IsDueNow),
+                    NearDueCount = predsInG.Count(p => p.IsNearDue),
+                    StagnatedCount = predsInG.Count(p => p.IsStagnated)
+                });
+            }
+
+            int totalScope = Math.Max(1, predictionsList.Count);
+            var formationStats = predictionsList
+                .GroupBy(p => string.IsNullOrWhiteSpace(p.FormationName) ? "غير محدد التشكيل" : p.FormationName)
+                .Select(g => new FormationStatRow
+                {
+                    FormationName = g.Key,
+                    EmployeesCount = g.Count(),
+                    PercentageOfStaff = Math.Round(g.Count() * 100.0 / totalScope, 1),
+                    OccupiedDistinctTitles = g.Select(x => x.JobTitleName).Where(t => !string.IsNullOrWhiteSpace(t) && t != "غير محدد").Distinct().Count(),
+                    DueNowCount = g.Count(x => x.IsDueNow),
+                    NearDueCount = g.Count(x => x.IsNearDue),
+                    WithLettersCount = g.Count(x => x.LettersCount > 0),
+                    WithPenaltiesCount = g.Count(x => x.DelayMonths > 0 || x.IsDismissed)
+                })
+                .OrderByDescending(f => f.EmployeesCount)
+                .ToList();
+
+            var jobTitleRows = FilteredJobTitles
+                .OrderByDescending(j => j.Employees.Count)
+                .ThenBy(j => j.Name)
+                .Select(j => new JobTitleOccupancyRow
+                {
+                    Code = j.Code ?? "—",
+                    TitleName = j.Name,
+                    FamilyName = j.JobFamily?.Name ?? "—",
+                    GradeName = j.Grade?.Name ?? "—",
+                    OccupiedCount = j.Employees.Count,
+                    DuePromotionCount = dueByTitleId.TryGetValue(j.Id, out var d) ? d : 0
+                })
+                .ToList();
+
+            var employeeRows = filteredPreds
+                .Select(p => new EmployeePromotionPdfRow
+                {
+                    EmployeeID = p.EmployeeID,
+                    EmployeeName = p.EmployeeName,
+                    FormationName = p.FormationName,
+                    CurrentTitle = p.JobTitleName,
+                    CurrentGrade = p.GradeName,
+                    CurrentStage = p.CurrentStageNum > 0 ? p.CurrentStageNum.ToString() : p.StageName,
+                    CeilingYears = p.RequiredServiceYears,
+                    QualifyingAllowance = p.QualifyingAllowanceNum,
+                    NextTitle = p.NextJobTitleName,
+                    SeniorityMonths = p.EffectiveSeniorityMonths,
+                    DelayMonths = p.DelayMonths,
+                    DueDateText = p.PredictedDueDate?.ToString("yyyy/MM/dd") ?? (p.IsDismissed ? "محظور" : "—"),
+                    StatusText = p.Status
+                })
+                .ToList();
+
+            var pdfModel = new HrJobTitlesPdfModel
+            {
+                StatusScopeName = SelectedStatusDisplayName,
+                ActiveFiltersSummary = BuildActiveFiltersSummaryText(),
+                LogoBytes = logoBytes,
+                TotalEmployeesInSystem = cachedEmployees.Count,
+                TotalEmployeesInScope = predictionsList.Count,
+                FilteredEmployeesCount = filteredPreds.Count,
+                DueNowCount = predictionsList.Count(p => p.IsDueNow),
+                NearDueCount = predictionsList.Count(p => p.IsNearDue),
+                StagnatedCount = predictionsList.Count(p => p.IsStagnated),
+                WithAppreciationLettersCount = predictionsList.Count(p => p.LettersCount > 0),
+                CappedLettersCount = predictionsList.Count(p => p.IsSeniorityCapped),
+                DelayedByPenaltiesCount = predictionsList.Count(p => p.DelayMonths > 0 && !p.IsDismissed),
+                DismissedCount = predictionsList.Count(p => p.IsDismissed),
+                TotalJobTitlesCount = jobTitlesList.Count,
+                OccupiedJobTitlesCount = occupiedTitles,
+                VacantJobTitlesCount = vacantTitles,
+                TotalJobFamiliesCount = familyGroups.Count,
+                OccupiedJobFamiliesCount = familyGroups.Count(f => f.OccupiedTitles > 0),
+                VacantJobFamiliesCount = familyGroups.Count(f => f.OccupiedTitles == 0),
+                EmployeesWithoutTitleCount = predictionsList.Count(p => p.Employee.JobTitleId == null),
+                EmployeesWithoutGradeCount = predictionsList.Count(p => p.CurrentGradeNum == 0),
+                GradeStats = gradeStats,
+                FamilyStats = familyGroups,
+                FormationStats = formationStats,
+                JobTitleRows = jobTitleRows,
+                EmployeeRows = employeeRows
+            };
+
+            var doc = new HrJobTitlesStatisticsPdfDocument(pdfModel);
+            var pdfBytes = doc.GeneratePdf();
+            var base64 = Convert.ToBase64String(pdfBytes);
+            var filename = $"تقرير_إحصائيات_الشاغل_والمشغول_والموارد_البشرية_{DateTime.Now:yyyyMMdd_HHmm}.pdf";
+
+            await JS.InvokeVoidAsync("downloadBase64File", "application/pdf", base64, filename);
+            Toast.Success("تم استخراج تقرير إحصائيات الشاغل والمشغول والموارد البشرية (PDF) بنجاح.");
+        }
+        catch (Exception ex)
+        {
+            Toast.Danger($"تعذر إنشاء ملف PDF: {ex.Message}");
+        }
+        finally
+        {
+            isExporting = false;
+        }
     }
 
     // CSV Export
@@ -1887,7 +2311,7 @@
             var base64 = Convert.ToBase64String(bytes);
             var filename = $"استحقاق_العناوين_والترقيات_{DateTime.Now:yyyyMMdd_HHmm}.csv";
 
-            await JS.InvokeVoidAsync("downloadFileFromBase64", filename, "text/csv;charset=utf-8", base64);
+            await JS.InvokeVoidAsync("downloadBase64File", "text/csv;charset=utf-8", base64, filename);
             Toast.Success("تم تصدير ملف الاستحقاقات بنجاح.");
         }
         catch (Exception ex)

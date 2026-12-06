@@ -73,6 +73,20 @@
                     }
                 </p>
             }
+            else if (!string.IsNullOrWhiteSpace(myOwnFormationName))
+            {
+                var isFilteringMyFormation = filter[WorkforceDimension.Formation].Count == 1 && filter[WorkforceDimension.Formation].Contains(myOwnFormationName);
+                <div style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;margin-block-start:.35rem;">
+                    <span class="hr-badge hr-badge-ok" style="font-size:.75rem;">
+                        <Icon Name="globe-alt" Size="xs" />
+                        <span>@(isFilteringMyFormation ? L($"مفلتر على تشكيلك: {myOwnFormationName}", $"پاڵێوراو لەسەر پێکهاتەکەت: {myOwnFormationName}") : L("نطاق شامل: جميع التشكيلات الإدارية", "چوارچێوەی گشتی: هەموو پێکهاتە کارگێڕییەکان"))</span>
+                    </span>
+                    <button type="button" class="hr-btn hr-btn-xs hr-btn-secondary" @onclick="ToggleMyFormationQuickFilter">
+                        <Icon Name="@(isFilteringMyFormation ? "globe-alt" : "building-office-2")" Size="xs" />
+                        <span>@(isFilteringMyFormation ? L("عرض جميع التشكيلات", "پیشاندانی هەموو پێکهاتەکان") : L($"حصر العرض بتشكيلي ({myOwnFormationName})", $"تەنها پێکهاتەکەم ({myOwnFormationName})"))</span>
+                    </button>
+                </div>
+            }
             @* Print drops the filter bar, so the printed page names its scope here instead. *@
             <p class="home-print-scope">@L("النطاق:", "چوارچێوە:") @ScopeDescription</p>
         </div>
@@ -882,6 +896,7 @@
         // A formation manager sees their own formation here, as on the formation dashboard.
         try
         {
+            myOwnFormationName = user.FindFirst("formation_name")?.Value;
             var (isGlobal, lockedId, formations) = await FormationKpiService.GetUserFormationAccessAsync(user);
             if (!isGlobal)
             {
@@ -889,6 +904,11 @@
                 scopeLocked = true;
                 lockedFormationName = lockedId is { } lid ? formations.FirstOrDefault(f => f.Id == lid)?.Name
                     : formations.Count == 1 ? formations[0].Name : null;
+            }
+            else if (string.IsNullOrWhiteSpace(myOwnFormationName) &&
+                     int.TryParse(user.FindFirst("formation_id")?.Value, out var myFid))
+            {
+                myOwnFormationName = formations.FirstOrDefault(f => f.Id == myFid)?.Name;
             }
         }
         catch (Exception ex)
@@ -902,6 +922,21 @@
     }
 
     private HashSet<int>? allowedFormations;
+    private string? myOwnFormationName;
+
+    private void ToggleMyFormationQuickFilter()
+    {
+        if (string.IsNullOrWhiteSpace(myOwnFormationName)) return;
+        var current = filter[WorkforceDimension.Formation];
+        if (current.Count == 1 && current.Contains(myOwnFormationName))
+        {
+            SetFilter(WorkforceDimension.Formation, []);
+        }
+        else
+        {
+            SetFilter(WorkforceDimension.Formation, [myOwnFormationName]);
+        }
+    }
 
     private async Task LoadAsync()
     {

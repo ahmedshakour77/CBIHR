@@ -39,6 +39,11 @@ public static class FeaturePermissionCatalog
                 new PermissionDefinition(Permissions.FormationDashboardEdit, "تعديل مؤشرات التشكيل", "إدارة وتخصيص مؤشرات وتقارير التشكيلات الإدارية", true)),
 
             new FeatureDefinition(
+                "all-formations-scope", "نطاق رؤية جميع التشكيلات الإدارية (الرئيسية والمؤشرات)", "globe-alt", "المؤشرات والتقارير",
+                new PermissionDefinition(Permissions.AllFormationsView, "رؤية جميع التشكيلات الإدارية", "تمكين المستخدم من رؤية بيانات وإحصائيات كافة التشكيلات الإدارية في الصفحة الرئيسية ولوحة المؤشرات بدلاً من حصره بالتشكيل الذي ينتمي إليه", false),
+                new PermissionDefinition(Permissions.AllFormationsEdit, "إدارة ومقارنة كافة التشكيلات", "صلاحية شاملة للتنقل والتحليل والمقارنة بين جميع التشكيلات الإدارية في المؤسسة", true)),
+
+            new FeatureDefinition(
                 "reports-slider", "التقارير الإحصائية", "presentation-chart-bar", "المؤشرات والتقارير",
                 new PermissionDefinition(Permissions.ReportsView, "رؤية التقارير الإحصائية", "استعراض وتصدير شرائح وعروض التقارير الإحصائية", false),
                 new PermissionDefinition(Permissions.ReportsEdit, "تعديل التقارير الإحصائية", "إنشاء وتعديل قوالب وتصنيفات التقارير الإحصائية", true)),

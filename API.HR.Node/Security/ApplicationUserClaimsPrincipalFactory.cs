@@ -63,6 +63,23 @@ public sealed class ApplicationUserClaimsPrincipalFactory : UserClaimsPrincipalF
             effectivePerms.Add(dp);
         }
 
+        var formationScopeClaim = userClaims
+            .FirstOrDefault(c => c.ClaimType!.Equals("formation_scope", StringComparison.OrdinalIgnoreCase))
+            ?.ClaimValue;
+
+        if (!string.IsNullOrWhiteSpace(formationScopeClaim))
+        {
+            identity.AddClaim(new Claim("formation_scope", formationScopeClaim));
+        }
+
+        var isExplicitlyLocked = string.Equals(formationScopeClaim, "locked", StringComparison.OrdinalIgnoreCase);
+        if (!isExplicitlyLocked &&
+            (string.Equals(formationScopeClaim, "all", StringComparison.OrdinalIgnoreCase) ||
+             assignedRoles.Any(r => r.Equals("HRManager", StringComparison.OrdinalIgnoreCase) || r.Equals("Admin", StringComparison.OrdinalIgnoreCase))))
+        {
+            effectivePerms.Add(Permissions.AllFormationsView);
+        }
+
         var existingPermClaims = identity.FindAll(c => c.Type.Equals("permission", StringComparison.OrdinalIgnoreCase)).ToList();
         foreach (var pc in existingPermClaims)
         {

@@ -109,6 +109,30 @@ public static class DatabaseClaimsSynchronizer
                 effectivePermissions.Add(dp);
             }
 
+            // Sync formation_scope claim ("all" or "locked") if stored in UserClaims
+            var formationScopeClaim = userClaims
+                .FirstOrDefault(c => c.ClaimType!.Equals("formation_scope", StringComparison.OrdinalIgnoreCase))
+                ?.ClaimValue;
+
+            var existingScopeClaims = identity.FindAll(c => c.Type.Equals("formation_scope", StringComparison.OrdinalIgnoreCase)).ToList();
+            foreach (var sc in existingScopeClaims)
+            {
+                identity.TryRemoveClaim(sc);
+            }
+            if (!string.IsNullOrWhiteSpace(formationScopeClaim))
+            {
+                identity.AddClaim(new Claim("formation_scope", formationScopeClaim));
+            }
+
+            // Ensure HRManager (unless explicitly locked to a single formation) and users with formation_scope=all have AllFormationsView
+            var isExplicitlyLocked = string.Equals(formationScopeClaim, "locked", StringComparison.OrdinalIgnoreCase);
+            if (!isExplicitlyLocked &&
+                (string.Equals(formationScopeClaim, "all", StringComparison.OrdinalIgnoreCase) ||
+                 dbRoles.Any(r => r.Equals("HRManager", StringComparison.OrdinalIgnoreCase) || r.Equals("Admin", StringComparison.OrdinalIgnoreCase))))
+            {
+                effectivePermissions.Add(Permissions.AllFormationsView);
+            }
+
             // 4. Sync Role claims on ClaimsIdentity
             var roleClaimType = identity.RoleClaimType;
             var existingRoleClaims = identity.FindAll(c => c.Type == roleClaimType || c.Type == ClaimTypes.Role || c.Type == "role").ToList();

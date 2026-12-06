@@ -145,5 +145,64 @@ window.passkeyHelper = {
             console.warn('Windows Hello verification cancelled or unavailable:', err);
             return { success: false, error: 'تم إلغاء نافذة Windows Hello أو أنها غير مفعلة. يمكنك إدخال كلمة المرور مباشرة.' };
         }
+    },
+
+    openMicrosoftReauthPopup: function () {
+        return new Promise(function (resolve) {
+            var width = 520;
+            var height = 640;
+            var left = Math.max(0, Math.round((window.screen.width - width) / 2));
+            var top = Math.max(0, Math.round((window.screen.height - height) / 2));
+            var features = 'width=' + width + ',height=' + height + ',left=' + left + ',top=' + top + ',resizable=yes,scrollbars=yes,status=no,toolbar=no,menubar=no';
+
+            var popup = window.open('/Account/ReauthMicrosoftPopup', 'hr_ms_reauth_popup', features);
+            if (!popup || popup.closed || typeof popup.closed === 'undefined') {
+                resolve({ success: false, error: 'قام المتصفح بحظر النافذة المنبثقة. يرجى السماح بالنوافذ المنبثقة (Pop-ups) لهذا الموقع والمحاولة مجدداً.' });
+                return;
+            }
+
+            var settled = false;
+            var pollTimer = null;
+            var timeoutTimer = null;
+
+            function cleanup() {
+                window.removeEventListener('message', onMessage);
+                if (pollTimer) clearInterval(pollTimer);
+                if (timeoutTimer) clearTimeout(timeoutTimer);
+            }
+
+            function finish(result) {
+                if (settled) return;
+                settled = true;
+                cleanup();
+                resolve(result);
+            }
+
+            function onMessage(event) {
+                if (event.origin !== window.location.origin) return;
+                var data = event.data;
+                if (!data || data.type !== 'hr-ms-reauth') return;
+                finish({
+                    success: !!data.success,
+                    token: data.token || null,
+                    error: data.error || null
+                });
+            }
+
+            window.addEventListener('message', onMessage);
+
+            pollTimer = setInterval(function () {
+                if (popup.closed) {
+                    setTimeout(function () {
+                        finish({ success: false, error: 'تم إغلاق نافذة التحقق من Microsoft قبل إكمال العملية.' });
+                    }, 350);
+                }
+            }, 500);
+
+            timeoutTimer = setTimeout(function () {
+                try { if (!popup.closed) popup.close(); } catch (e) { }
+                finish({ success: false, error: 'انتهت مهلة التحقق عبر Microsoft. يرجى المحاولة مرة أخرى.' });
+            }, 180000);
+        });
     }
 };

@@ -3,19 +3,23 @@
 @implements IDisposable
 @using System.Globalization
 @using API.HR.Node.Services.ProfilePhotos
+@using API.HR.Node.Services.Pdf
 @using API.HR.Node.Security
+@using ClosedXML.Excel
+@using QuestPDF.Fluent
 @attribute [Authorize(Policy = Permissions.LeavesView)]
 
 @inject IServiceScopeFactory ScopeFactory
 @inject NavigationManager Nav
 @inject IJSRuntime JSRuntime
+@inject IWebHostEnvironment WebHostEnv
 @inject ILogger<Leaves> Logger
 
-<PageTitle>إدارة وسجلات إجازات الموظفين | الموظف ٣٦٠°   </PageTitle>
+<PageTitle>إدارة وتحليلات إجازات الموظفين | الموظف ٣٦٠°</PageTitle>
 
 <div class="hr-stack">
 
-    @* ---------- 1. Page Header & Actions ---------- *@
+    @* ---------- 1. Page Header & Executive Actions ---------- *@
     <header class="hr-pagehead hr-no-print">
         <div class="hr-pagehead-titles">
             <nav class="hr-crumbs" aria-label="مسار التنقل">
@@ -24,142 +28,182 @@
                     <span>الرئيسية</span>
                 </a>
                 <span class="hr-crumb-sep" aria-hidden="true">/</span>
-                <span class="hr-crumb is-current" aria-current="page">سجلات وإدارة الإجازات</span>
+                <span class="hr-crumb is-current" aria-current="page">لوحة وسجلات الإجازات الشاملة</span>
             </nav>
-            <h1 class="hr-h1" style="margin-block-start:.5rem">إدارة وسجلات إجازات الموظفين</h1>
+            <h1 class="hr-h1" style="margin-block-start:.5rem">إدارة وتحليلات إجازات الموظفين</h1>
             <p class="hr-sub hr-measure" style="margin-block-start:.25rem">
-                متابعة أرصدة وسجلات الإجازات الاعتيادية والمرضية والدراسية، والاطلاع على أضبارة إجازات كل موظف، وتدقيق أوامر الانقطاع والمباشرة.
+                لوحة قيادة شمولية لتفاصيل الإجازات، منحنيات التوزيع الزمني حسب النوع والمدة (يومياً وشهرياً وسنوياً)، وتقارير ربط أيام التمتع بأرصدة الموظفين.
             </p>
         </div>
 
-        <div class="hr-pagehead-actions">
+        <div class="hr-pagehead-actions" style="flex-wrap:wrap;gap:0.5rem;">
             <button type="button" class="hr-btn hr-btn-primary" @onclick="OpenCreateLeaveModal">
                 <Icon Name="plus" Size="xs" />
                 <span>تسجيل إجازة جديدة</span>
             </button>
 
+            <button type="button" class="hr-btn hr-btn-secondary" @onclick="ExportLeavesExcelAsync" disabled="@(isLoading || isExporting)">
+                <Icon Name="document-arrow-down" Size="xs" />
+                <span>تقرير الإجازات والأيام (Excel)</span>
+            </button>
+
+            <button type="button" class="hr-btn hr-btn-secondary" @onclick="ExportLeavesPdfAsync" disabled="@(isLoading || isExporting)">
+                <Icon Name="printer" Size="xs" />
+                <span>تقرير الإجازات الشامل (PDF)</span>
+            </button>
+
             <a href="data-import" class="hr-btn hr-btn-secondary">
                 <Icon Name="arrow-up-tray" Size="xs" />
-                <span>استيراد ملف Excel</span>
+                <span>استيراد Excel</span>
             </a>
-
-            <button type="button" class="hr-btn hr-btn-secondary hr-btn-icon" @onclick="PrintPage" title="طباعة الصفحة" aria-label="طباعة الصفحة">
-                <Icon Name="printer" Size="xs" />
-            </button>
         </div>
     </header>
 
-    @* ---------- 2. Top Executive KPI Cards ---------- *@
-    <section class="hr-grid-kpi hr-no-print" aria-label="مؤشرات الإجازات العامة">
-        <article class="hr-kpi">
-            <div class="hr-kpi-head">
-                <span class="hr-kpi-label">إجمالي سجلات الإجازات</span>
-                <span class="hr-iconplate" aria-hidden="true"><Icon Name="clipboard-document-list" Size="sm" /></span>
+    @* ---------- 2. Top Section: Comprehensive Leave Details & Interactive Type Ribbon ---------- *@
+    <section class="hr-card hr-no-print" aria-label="تفاصيل ومؤشرات الإجازات الشاملة" style="padding:1.25rem;">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.75rem;margin-block-end:1rem;">
+            <div>
+                <h2 class="hr-h2" style="margin:0;">تفاصيل ومؤشرات الإجازات التنفيذية</h2>
+                <p class="hr-meta" style="margin-block-start:0.2rem;">
+                    تتحدث المؤشرات والمنحنيات البيانية تلقائياً وفق محددات الفلتر العام أدناه (@ActiveFiltersSummaryText)
+                </p>
             </div>
-            <div class="hr-kpi-value">
-                <span class="hr-num">@N(totalRecordsCount)</span>
-            </div>
-            <p class="hr-kpi-hint">سجل إجازة موثق في قاعدة البيانات</p>
-        </article>
-
-        <article class="hr-kpi">
-            <div class="hr-kpi-head">
-                <span class="hr-kpi-label">مجموع الأيام المستهلكة</span>
-                <span class="hr-iconplate hr-iconplate-warn" aria-hidden="true"><Icon Name="clock" Size="sm" /></span>
-            </div>
-            <div class="hr-kpi-value">
-                <span class="hr-num">@N(totalDaysConsumed)</span>
-                <span class="hr-kpi-unit">يوم</span>
-            </div>
-            <p class="hr-kpi-hint">إجمالي أيام التمتع الفعلي بالإجازات</p>
-        </article>
-
-        <article class="hr-kpi">
-            <div class="hr-kpi-head">
-                <span class="hr-kpi-label">المجازون اليوم</span>
-                <span class="hr-iconplate hr-iconplate-ok" aria-hidden="true"><Icon Name="calendar-days" Size="sm" /></span>
-            </div>
-            <div class="hr-kpi-value">
-                <span class="hr-num">@N(currentlyOnLeaveCount)</span>
-                <span class="hr-kpi-unit">موظف</span>
-            </div>
-            <p class="hr-kpi-hint">في فترة إجازة سارية بتاريخ اليوم (@D(today))</p>
-        </article>
-
-        <article class="hr-kpi">
-            <div class="hr-kpi-head">
-                <span class="hr-kpi-label">أنواع الإجازات المعتمدة</span>
-                <span class="hr-iconplate" aria-hidden="true"><Icon Name="rectangle-stack" Size="sm" /></span>
-            </div>
-            <div class="hr-kpi-value">
-                <span class="hr-num">@N(leaveTypes.Count)</span>
-                <span class="hr-kpi-unit">نوع</span>
-            </div>
-            <p class="hr-kpi-hint">اعتيادية، مرضية، دراسية، أمومة وغيرها</p>
-        </article>
-    </section>
-
-    @* ---------- 3. Quick Employee Dossier Lookup Card ---------- *@
-    <section class="hr-card hr-no-print" style="background:linear-gradient(to left, var(--surface-sunken), var(--surface));border-color:var(--accent-tint)">
-        <div class="hr-card-body" style="padding:1.25rem">
-            <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:1rem">
-                <div style="display:flex;align-items:center;gap:.75rem">
-                    <span class="hr-iconplate" style="background:var(--accent-tint);color:var(--accent)" aria-hidden="true">
-                        <Icon Name="identification" Size="md" />
-                    </span>
-                    <div>
-                        <h2 class="hr-h3">البحث السريع واستعراض أضبارة إجازات الموظف</h2>
-                        <p class="hr-meta">اختر أي موظف لمعاينة رصيده وسجله التاريخي الكامل وكشف الإجازات القابل للطباعة فوراً.</p>
-                    </div>
-                </div>
-
-                <div style="display:flex;align-items:center;gap:.75rem;min-width:min(20rem, 100%);flex:1;max-width:540px;position:relative">
-                    <div class="hr-search" style="flex:1">
-                        <span class="hr-search-icon" aria-hidden="true"><Icon Name="magnifying-glass" Size="sm" /></span>
-                        <input type="search"
-                               class="hr-input"
-                               placeholder="اكتب اسم الموظف أو رقمه الوظيفي..."
-                               @bind="empLookupQuery"
-                               @bind:event="oninput"
-                               @bind:after="OnEmpLookupQueryChanged"
-                               aria-label="البحث عن موظف لمعاينة إجازاته" />
-                    </div>
-
-                    @if (isLookupSearching)
-                    {
-                        <span class="hr-spinner" aria-hidden="true"></span>
-                    }
-
-                    @if (lookupResults.Count > 0)
-                    {
-                        <div class="hr-lookup-popover" role="listbox" aria-label="نتائج مطابقة الموظفين">
-                            @foreach (var emp in lookupResults)
-                            {
-                                <button type="button" class="hr-lookup-item" @onclick="() => SelectLookupEmployee(emp)">
-                                    <span class="hr-avatar hr-avatar-sm" style="background:@AvatarTone(emp.EmployeeID);color:#fff" aria-hidden="true">
-                                        @AvatarInitials.FromName(emp.Name)
-                                    </span>
-                                    <div class="hr-lookup-info">
-                                        <div class="hr-cell-strong">@emp.Name</div>
-                                        <div class="hr-cell-sub">الرقم: <span class="hr-num">@emp.EmployeeID</span> • @Or(emp.Formation?.Name) • @Or(emp.JobTitle?.Name)</div>
-                                    </div>
-                                    <Icon Name="arrow-left" Size="xs" />
-                                </button>
-                            }
-                        </div>
-                    }
-                </div>
+            <div style="display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap;">
+                <span class="hr-meta">نطاق سريع:</span>
+                <button type="button" class="hr-btn @(quickPeriod == "all" ? "hr-btn-primary" : "hr-btn-secondary") hr-btn-xs" @onclick='() => ApplyQuickPeriod("all")'>الكل</button>
+                <button type="button" class="hr-btn @(quickPeriod == "this_year" ? "hr-btn-primary" : "hr-btn-secondary") hr-btn-xs" @onclick='() => ApplyQuickPeriod("this_year")'>عام @today.Year</button>
+                <button type="button" class="hr-btn @(quickPeriod == "last_12m" ? "hr-btn-primary" : "hr-btn-secondary") hr-btn-xs" @onclick='() => ApplyQuickPeriod("last_12m")'>آخر 12 شهراً</button>
+                <button type="button" class="hr-btn @(quickPeriod == "last_6m" ? "hr-btn-primary" : "hr-btn-secondary") hr-btn-xs" @onclick='() => ApplyQuickPeriod("last_6m")'>آخر 6 أشهر</button>
+                <button type="button" class="hr-btn @(quickPeriod == "this_month" ? "hr-btn-primary" : "hr-btn-secondary") hr-btn-xs" @onclick='() => ApplyQuickPeriod("this_month")'>هذا الشهر</button>
+                <button type="button" class="hr-btn @(quickPeriod == "active_today" ? "hr-btn-primary" : "hr-btn-secondary") hr-btn-xs" @onclick='() => ApplyQuickPeriod("active_today")'>المجازون اليوم (@currentlyOnLeaveCount)</button>
             </div>
         </div>
+
+        @* 6 Executive KPI Tiles *@
+        <div class="hr-grid-kpi" style="grid-template-columns:repeat(auto-fit, minmax(min(185px, 100%), 1fr));gap:0.85rem;margin-block-end:1.1rem;">
+            <article class="hr-kpi">
+                <div class="hr-kpi-head">
+                    <span class="hr-kpi-label">أوامر الإجازات (المطابقة)</span>
+                    <span class="hr-iconplate" aria-hidden="true"><Icon Name="clipboard-document-list" Size="sm" /></span>
+                </div>
+                <div class="hr-kpi-value">
+                    <span class="hr-num">@N(totalFilteredCount)</span>
+                    <span class="hr-kpi-unit">إجازة</span>
+                </div>
+                <p class="hr-kpi-hint">من إجمالي <span class="hr-num">@N(totalRecordsCount)</span> سجل موثق بالنظام</p>
+            </article>
+
+            <article class="hr-kpi">
+                <div class="hr-kpi-head">
+                    <span class="hr-kpi-label">مجموع أيام الإجازات</span>
+                    <span class="hr-iconplate hr-iconplate-warn" aria-hidden="true"><Icon Name="clock" Size="sm" /></span>
+                </div>
+                <div class="hr-kpi-value">
+                    <span class="hr-num">@N(filteredDaysSum)</span>
+                    <span class="hr-kpi-unit">يوم</span>
+                </div>
+                <p class="hr-kpi-hint">بمتوسط <strong class="hr-num">@filteredAverageDays.ToString("0.0")</strong> يوم لكل أمر إجازة</p>
+            </article>
+
+            <article class="hr-kpi">
+                <div class="hr-kpi-head">
+                    <span class="hr-kpi-label">الموظفون المستفيدون</span>
+                    <span class="hr-iconplate" aria-hidden="true"><Icon Name="users" Size="sm" /></span>
+                </div>
+                <div class="hr-kpi-value">
+                    <span class="hr-num">@N(filteredDistinctEmployeesCount)</span>
+                    <span class="hr-kpi-unit">موظف</span>
+                </div>
+                <p class="hr-kpi-hint">بمجموع أرصدة متبقية <strong class="hr-num">@N((int)Math.Round(filteredEmployeesTotalBalance))</strong> يوم</p>
+            </article>
+
+            <article class="hr-kpi">
+                <div class="hr-kpi-head">
+                    <span class="hr-kpi-label">المجازون فعلياً اليوم</span>
+                    <span class="hr-iconplate hr-iconplate-ok" aria-hidden="true"><Icon Name="calendar-days" Size="sm" /></span>
+                </div>
+                <div class="hr-kpi-value">
+                    <span class="hr-num">@N(currentlyOnLeaveCount)</span>
+                    <span class="hr-kpi-unit">موظف</span>
+                </div>
+                <p class="hr-kpi-hint">يباشر منهم <strong class="hr-num">@returningWithin3DaysCount</strong> موظف خلال 3 أيام</p>
+            </article>
+
+            <article class="hr-kpi">
+                <div class="hr-kpi-head">
+                    <span class="hr-kpi-label">أعلى نوع إجازة استهلاكاً</span>
+                    <span class="hr-iconplate" aria-hidden="true"><Icon Name="chart-bar" Size="sm" /></span>
+                </div>
+                <div class="hr-kpi-value" style="font-size:var(--fs-title);line-height:1.3;">
+                    <span>@topLeaveTypeName</span>
+                </div>
+                <p class="hr-kpi-hint"><span class="hr-num">@N(topLeaveTypeDays)</span> يوم (<span class="hr-num">@topLeaveTypeShare.ToString("0.0")%</span> من الأيام)</p>
+            </article>
+
+            <article class="hr-kpi">
+                <div class="hr-kpi-head">
+                    <span class="hr-kpi-label">الإجازات الطويلة (+10 أيام)</span>
+                    <span class="hr-iconplate" style="background:color-mix(in srgb, var(--danger) 12%, transparent);color:var(--danger);" aria-hidden="true"><Icon Name="exclamation-triangle" Size="sm" /></span>
+                </div>
+                <div class="hr-kpi-value">
+                    <span class="hr-num">@N(extendedLeavesCount)</span>
+                    <span class="hr-kpi-unit">إجازة</span>
+                </div>
+                <p class="hr-kpi-hint">إجمالي أيامها <strong class="hr-num">@N(extendedLeavesDays)</strong> يوم</p>
+            </article>
+        </div>
+
+        @* Interactive Breakdown by Leave Type (شريط تفصيل أنواع الإجازات القابل للنقرة) *@
+        @if (typeStatsBreakdown.Count > 0)
+        {
+            <div style="border-top:1px solid var(--line-soft);padding-block-start:0.9rem;">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-block-end:0.6rem;flex-wrap:wrap;gap:0.5rem;">
+                    <span style="font-size:var(--fs-caption);font-weight:700;color:var(--text);">
+                        تفصيل الإجازات حسب النوع (انقر على أي نوع لتصفية اللوحة والمنحنيات به):
+                    </span>
+                    @if (selectedLeaveTypeId.HasValue)
+                    {
+                        <button type="button" class="hr-btn hr-btn-quiet hr-btn-xs" @onclick="() => SelectLeaveTypeCard(null)">
+                            <Icon Name="x-mark" Size="xs" />
+                            <span>إظهار جميع الأنواع</span>
+                        </button>
+                    }
+                </div>
+
+                <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(min(210px, 100%), 1fr));gap:0.65rem;">
+                    @foreach (var ts in typeStatsBreakdown)
+                    {
+                        var isSelected = selectedLeaveTypeId.HasValue && selectedLeaveTypeId.Value == ts.LeaveTypeId;
+                        <button type="button"
+                                @onclick="() => SelectLeaveTypeCard(isSelected ? null : ts.LeaveTypeId)"
+                                style="text-align:right;background:@(isSelected ? "color-mix(in srgb, var(--accent) 10%, var(--surface))" : "var(--surface-sunken)");border:1px solid @(isSelected ? "var(--accent)" : "var(--line-soft)");border-radius:var(--r-md);padding:0.75rem 0.9rem;cursor:pointer;transition:all 0.15s ease;">
+                            <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;margin-bottom:0.35rem;">
+                                <span class="hr-badge @LeaveTypeBadgeClass(ts.TypeName)" style="font-weight:600;">@ts.TypeName</span>
+                                <span class="hr-meta hr-num">@ts.RequestsCount طلب (@ts.DistinctEmployees موظف)</span>
+                            </div>
+                            <div style="display:flex;justify-content:space-between;align-items:baseline;gap:0.5rem;">
+                                <div class="hr-num" style="font-size:1.1rem;font-weight:800;color:var(--text);">
+                                    @N(ts.TotalDays) <span style="font-size:var(--fs-caption);font-weight:500;color:var(--text-muted);">يوم</span>
+                                </div>
+                                <span class="hr-meta hr-num">متوسط @ts.AverageDays.ToString("0.0") يوم · @ts.ShareOfDaysPercent.ToString("0.0")%</span>
+                            </div>
+                            <div style="height:5px;background:var(--surface-inset);border-radius:99px;margin-top:0.45rem;overflow:hidden;">
+                                <div style="width:@ts.ShareOfDaysPercent.ToString("0.0", CultureInfo.InvariantCulture)%;height:100%;background:var(--accent);border-radius:99px;"></div>
+                            </div>
+                        </button>
+                    }
+                </div>
+            </div>
+        }
     </section>
 
-    @* ---------- 4. Filter Toolbar & Search ---------- *@
+    @* ---------- 3. Unified Global Filter & Employee Dossier Quick Lookup ---------- *@
     <section class="hr-card hr-no-print">
         <div class="hr-filterbar">
             <div class="hr-filterbar-row">
                 @* Main search *@
-                <div class="hr-field hr-filter-grow">
-                    <label class="hr-field-label" for="leave-search">بحث بالسجلات</label>
+                <div class="hr-field hr-filter-grow" style="min-width:220px;">
+                    <label class="hr-field-label" for="leave-search">فلتر بحث عام بالإجازات</label>
                     <div class="hr-search">
                         <span class="hr-search-icon" aria-hidden="true"><Icon Name="magnifying-glass" Size="sm" /></span>
                         <input id="leave-search"
@@ -196,8 +240,101 @@
                     </select>
                 </div>
 
+                @* Year Filter *@
+                <div class="hr-field hr-filter-item" style="max-width:125px;">
+                    <label class="hr-field-label" for="year-filter">السنة</label>
+                    <select id="year-filter" class="hr-select" @bind="selectedYear" @bind:after="OnYearOrMonthFilterChanged">
+                        <option value="">كل السنوات</option>
+                        @foreach (var y in availableYears)
+                        {
+                            <option value="@y">@y</option>
+                        }
+                    </select>
+                </div>
+
+                @* Month Filter *@
+                <div class="hr-field hr-filter-item" style="max-width:140px;">
+                    <label class="hr-field-label" for="month-filter">الشهر</label>
+                    <select id="month-filter" class="hr-select" @bind="selectedMonth" @bind:after="OnYearOrMonthFilterChanged">
+                        <option value="">كل الأشهر</option>
+                        <option value="1">1 - كانون الثاني</option>
+                        <option value="2">2 - شباط</option>
+                        <option value="3">3 - آذار</option>
+                        <option value="4">4 - نيسان</option>
+                        <option value="5">5 - أيار</option>
+                        <option value="6">6 - حزيران</option>
+                        <option value="7">7 - تموز</option>
+                        <option value="8">8 - آب</option>
+                        <option value="9">9 - أيلول</option>
+                        <option value="10">10 - تشرين الأول</option>
+                        <option value="11">11 - تشرين الثاني</option>
+                        <option value="12">12 - كانون الأول</option>
+                    </select>
+                </div>
+
+                @* Grade Filter *@
+                <div class="hr-field hr-filter-item" style="max-width:150px;">
+                    <label class="hr-field-label" for="grade-filter">الدرجة الوظيفية</label>
+                    <select id="grade-filter" class="hr-select" @bind="selectedGradeId" @bind:after="OnFilterChanged">
+                        <option value="">كل الدرجات</option>
+                        @foreach (var g in grades)
+                        {
+                            <option value="@g.Id">@g.Name</option>
+                        }
+                    </select>
+                </div>
+
+                @* Duration Bracket Filter (ربط وتصفية حسب عدد أيام الإجازة) *@
+                <div class="hr-field hr-filter-item" style="min-width:165px;">
+                    <label class="hr-field-label" for="duration-bracket-filter">فئة مدة الإجازة (الأيام)</label>
+                    <select id="duration-bracket-filter" class="hr-select" @bind="selectedDurationBracket" @bind:after="OnDurationBracketChanged">
+                        <option value="all">جميع المدد</option>
+                        <option value="1">يوم واحد (1 يوم)</option>
+                        <option value="2_3">قصيرة (2 – 3 أيام)</option>
+                        <option value="4_7">أسبوعية (4 – 7 أيام)</option>
+                        <option value="8_14">نصف شهرية (8 – 14 يوماً)</option>
+                        <option value="15_30">شهرية (15 – 30 يوماً)</option>
+                        <option value="31_plus">طويلة ممتدة (+30 يوماً)</option>
+                    </select>
+                </div>
+
+                @* Custom Min/Max Days *@
+                <div class="hr-field hr-filter-item" style="max-width:100px;">
+                    <label class="hr-field-label" for="min-days-input">من (أيام)</label>
+                    <input id="min-days-input" type="number" min="1" class="hr-input hr-num" placeholder="الأدنى" @bind="filterMinDays" @bind:after="OnFilterChanged" />
+                </div>
+
+                <div class="hr-field hr-filter-item" style="max-width:100px;">
+                    <label class="hr-field-label" for="max-days-input">إلى (أيام)</label>
+                    <input id="max-days-input" type="number" min="1" class="hr-input hr-num" placeholder="الأقصى" @bind="filterMaxDays" @bind:after="OnFilterChanged" />
+                </div>
+
+                @* Remaining Balance Filter *@
+                <div class="hr-field hr-filter-item" style="min-width:160px;">
+                    <label class="hr-field-label" for="balance-filter">فئة رصيد الموظف</label>
+                    <select id="balance-filter" class="hr-select" @bind="selectedBalanceBracket" @bind:after="OnFilterChanged">
+                        <option value="all">جميع الأرصدة</option>
+                        <option value="low">رصيد منخفض (&lt; 15 يوم)</option>
+                        <option value="mid">رصيد متوسط (15 – 60 يوم)</option>
+                        <option value="high">رصيد مرتفع (+60 يوم)</option>
+                        <option value="none">بدون رصيد مسجل</option>
+                    </select>
+                </div>
+
+                @* Timing Scope Filter *@
+                <div class="hr-field hr-filter-item" style="min-width:160px;">
+                    <label class="hr-field-label" for="timing-filter">نطاق السريان الزمني</label>
+                    <select id="timing-filter" class="hr-select" @bind="selectedTimingScope" @bind:after="OnFilterChanged">
+                        <option value="all">جميع الفترات</option>
+                        <option value="active_today">سارية اليوم (مجاز حالياً)</option>
+                        <option value="returning_3d">يباشرون خلال 3 أيام</option>
+                        <option value="upcoming">مستقبلية قادمة</option>
+                        <option value="past">منتهية سابقة</option>
+                    </select>
+                </div>
+
                 @* Status filter *@
-                <div class="hr-field hr-filter-item" style="max-width:140px">
+                <div class="hr-field hr-filter-item" style="max-width:130px">
                     <label class="hr-field-label" for="status-filter">الحالة</label>
                     <select id="status-filter" class="hr-select" @bind="selectedStatus" @bind:after="OnFilterChanged">
                         <option value="">الكل</option>
@@ -207,16 +344,29 @@
                     </select>
                 </div>
 
+                @* Sort By *@
+                <div class="hr-field hr-filter-item" style="min-width:165px;">
+                    <label class="hr-field-label" for="sort-by-filter">ترتيب النتائج</label>
+                    <select id="sort-by-filter" class="hr-select" @bind="sortBy" @bind:after="OnFilterChanged">
+                        <option value="date_desc">تاريخ البدء (الأحدث أولاً)</option>
+                        <option value="date_asc">تاريخ البدء (الأقدم أولاً)</option>
+                        <option value="days_desc">عدد الأيام (الأطول أولاً)</option>
+                        <option value="days_asc">عدد الأيام (الأقصر أولاً)</option>
+                        <option value="name_asc">اسم الموظف (أبجدياً)</option>
+                        <option value="balance_desc">رصيد الإجازات (الأعلى أولاً)</option>
+                    </select>
+                </div>
+
                 @* Date From *@
-                <div class="hr-field hr-filter-item" style="max-width:160px">
+                <div class="hr-field hr-filter-item" style="max-width:145px">
                     <label class="hr-field-label" for="date-from">تبدأ من</label>
-                    <input id="date-from" type="date" class="hr-input" @bind="filterStartDate" @bind:after="OnFilterChanged" />
+                    <input id="date-from" type="date" class="hr-input" @bind="filterStartDate" @bind:after="OnCustomDateChanged" />
                 </div>
 
                 @* Date To *@
-                <div class="hr-field hr-filter-item" style="max-width:160px">
+                <div class="hr-field hr-filter-item" style="max-width:145px">
                     <label class="hr-field-label" for="date-to">تنتهي حتى</label>
-                    <input id="date-to" type="date" class="hr-input" @bind="filterEndDate" @bind:after="OnFilterChanged" />
+                    <input id="date-to" type="date" class="hr-input" @bind="filterEndDate" @bind:after="OnCustomDateChanged" />
                 </div>
 
                 @* Reset filters *@
@@ -229,11 +379,51 @@
                 </div>
             </div>
 
-            @if (HasActiveFilters)
-            {
-                <div class="hr-filterbar-row" style="align-items:center;padding-block-start:.5rem">
-                    <span class="hr-meta">عوامل التصفية النشطة:</span>
-                    <div class="hr-chips">
+            @* Quick Employee Dossier Lookup Row inside Command Card *@
+            <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.75rem;margin-top:0.75rem;padding-top:0.75rem;border-top:1px solid var(--line-soft);">
+                <div style="display:flex;align-items:center;gap:0.6rem;min-width:min(20rem, 100%);flex:1;max-width:480px;position:relative;">
+                    <span class="hr-badge hr-badge-accent" style="white-space:nowrap;">
+                        <Icon Name="identification" Size="xs" />
+                        <span>أضبارة إجازات موظف:</span>
+                    </span>
+                    <div class="hr-search" style="flex:1;">
+                        <span class="hr-search-icon" aria-hidden="true"><Icon Name="magnifying-glass" Size="sm" /></span>
+                        <input type="search"
+                               class="hr-input hr-input-sm"
+                               placeholder="اكتب اسم الموظف أو رقمه الوظيفي لفتح أضبارة إجازاته ورصيده..."
+                               @bind="empLookupQuery"
+                               @bind:event="oninput"
+                               @bind:after="OnEmpLookupQueryChanged"
+                               aria-label="البحث عن موظف لمعاينة إجازاته" />
+                    </div>
+                    @if (isLookupSearching)
+                    {
+                        <span class="hr-spinner" aria-hidden="true"></span>
+                    }
+                    @if (lookupResults.Count > 0)
+                    {
+                        <div class="hr-lookup-popover" role="listbox" aria-label="نتائج مطابقة الموظفين">
+                            @foreach (var emp in lookupResults)
+                            {
+                                <button type="button" class="hr-lookup-item" @onclick="() => SelectLookupEmployee(emp)">
+                                    <span class="hr-avatar hr-avatar-sm" style="background:@AvatarTone(emp.EmployeeID);color:#fff" aria-hidden="true">
+                                        @AvatarInitials.FromName(emp.Name)
+                                    </span>
+                                    <div class="hr-lookup-info">
+                                        <div class="hr-cell-strong">@emp.Name</div>
+                                        <div class="hr-cell-sub">الرقم: <span class="hr-num">@emp.EmployeeID</span> • @Or(emp.Formation?.Name) • الرصيد: @(emp.LeaveBalance.HasValue ? $"{emp.LeaveBalance.Value:G29} يوم" : "—")</div>
+                                    </div>
+                                    <Icon Name="arrow-left" Size="xs" />
+                                </button>
+                            }
+                        </div>
+                    }
+                </div>
+
+                @if (HasActiveFilters)
+                {
+                    <div class="hr-chips" style="align-items:center;">
+                        <span class="hr-meta">الفلاتر النشطة:</span>
                         @if (!string.IsNullOrWhiteSpace(searchQuery))
                         {
                             <span class="hr-chip">بحث: @searchQuery</span>
@@ -248,6 +438,10 @@
                             var f = formations.FirstOrDefault(x => x.Id == selectedFormationId.Value);
                             <span class="hr-chip">التشكيل: @(f?.Name ?? "محدد")</span>
                         }
+                        @if (filterMinDays.HasValue || filterMaxDays.HasValue)
+                        {
+                            <span class="hr-chip">عدد الأيام: @(filterMinDays?.ToString() ?? "1") إلى @(filterMaxDays?.ToString() ?? "∞") يوم</span>
+                        }
                         @if (!string.IsNullOrWhiteSpace(selectedStatus))
                         {
                             <span class="hr-chip">الحالة: @selectedStatus</span>
@@ -261,31 +455,192 @@
                             <span class="hr-chip">إلى: @D(filterEndDate)</span>
                         }
                     </div>
-                </div>
-            }
+                }
+            </div>
         </div>
     </section>
 
-    @* ---------- 5. Records Table Section ---------- *@
-    <section class="hr-card">
-        <div class="hr-card-head hr-recordhead hr-no-print">
+    @* ---------- 4. Interactive ApexCharts Curves & Distribution Section ---------- *@
+    <section class="hr-card hr-no-print" aria-label="المنحنيات والرسوم البيانية التحليلية للإجازات">
+        <div class="hr-card-head" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.75rem;">
             <div>
-                <h2 class="hr-h2">سجلات الإجازات</h2>
-                <p class="hr-meta" style="margin-block-start:.25rem" aria-live="polite">
-                    عرض <span class="hr-num">@N(leaves.Count)</span> من إجمالي <span class="hr-num">@N(totalFilteredCount)</span> نتيجة مطابقة
+                <h2 class="hr-h2" style="margin:0;">المنحنيات البيانية وتوزيع الإجازات (ApexCharts)</h2>
+                <p class="hr-meta" style="margin-block-start:0.2rem;">
+                    تحليل السلاسل الزمنية والمنحنيات حسب نوع الإجازة، وتوزيع الإجازات حسب فئات المدة والتشكيلات الإدارية
                 </p>
             </div>
 
-            <div class="hr-recordhead-controls">
-                <div class="hr-inlinefield">
-                    <label class="hr-meta" for="leaves-pagesize">لكل صفحة</label>
-                    <select id="leaves-pagesize" class="hr-select hr-select-compact" value="@pageSize" @onchange="OnPageSizeChanged">
-                        <option value="15">15</option>
-                        <option value="30">30</option>
-                        <option value="50">50</option>
-                        <option value="100">100</option>
-                    </select>
+            <div style="display:flex;align-items:center;gap:0.6rem;flex-wrap:wrap;">
+                @* Time Grouping Switcher: Yearly / Monthly / Daily *@
+                <div style="display:flex;align-items:center;gap:0.25rem;background:var(--surface-sunken);padding:3px;border-radius:var(--r-md);border:1px solid var(--line-soft);" role="group" aria-label="تجميع السلسلة الزمنية">
+                    <button type="button"
+                            class="hr-btn hr-btn-xs @(chartGrouping == "yearly" ? "hr-btn-primary" : "hr-btn-quiet")"
+                            @onclick='() => SetChartGroupingAsync("yearly")'>
+                        <span>حسب السنوات</span>
+                    </button>
+                    <button type="button"
+                            class="hr-btn hr-btn-xs @(chartGrouping == "monthly" ? "hr-btn-primary" : "hr-btn-quiet")"
+                            @onclick='() => SetChartGroupingAsync("monthly")'>
+                        <span>حسب الأشهر</span>
+                    </button>
+                    <button type="button"
+                            class="hr-btn hr-btn-xs @(chartGrouping == "daily" ? "hr-btn-primary" : "hr-btn-quiet")"
+                            @onclick='() => SetChartGroupingAsync("daily")'>
+                        <span>حسب الأيام</span>
+                    </button>
                 </div>
+
+                @* Metric Mode Switcher: Days vs Count *@
+                <div style="display:flex;align-items:center;gap:0.25rem;background:var(--surface-sunken);padding:3px;border-radius:var(--r-md);border:1px solid var(--line-soft);" role="group" aria-label="معيار القياس">
+                    <button type="button"
+                            class="hr-btn hr-btn-xs @(chartMetricMode == "days" ? "hr-btn-primary" : "hr-btn-quiet")"
+                            @onclick='() => SetChartMetricModeAsync("days")'>
+                        <span>بمجموع الأيام</span>
+                    </button>
+                    <button type="button"
+                            class="hr-btn hr-btn-xs @(chartMetricMode == "count" ? "hr-btn-primary" : "hr-btn-quiet")"
+                            @onclick='() => SetChartMetricModeAsync("count")'>
+                        <span>بعدد الطلبات</span>
+                    </button>
+                </div>
+
+                @* Chart Style Switcher: Area vs Stacked Column vs Line *@
+                <div style="display:flex;align-items:center;gap:0.25rem;background:var(--surface-sunken);padding:3px;border-radius:var(--r-md);border:1px solid var(--line-soft);" role="group" aria-label="نمط الرسم البياني">
+                    <button type="button"
+                            class="hr-btn hr-btn-xs @(chartStyle == "area" ? "hr-btn-primary" : "hr-btn-quiet")"
+                            @onclick='() => SetChartStyleAsync("area")'>
+                        <span>منحنى مساحي</span>
+                    </button>
+                    <button type="button"
+                            class="hr-btn hr-btn-xs @(chartStyle == "bar" ? "hr-btn-primary" : "hr-btn-quiet")"
+                            @onclick='() => SetChartStyleAsync("bar")'>
+                        <span>أعمدة مكدسة</span>
+                    </button>
+                    <button type="button"
+                            class="hr-btn hr-btn-xs @(chartStyle == "line" ? "hr-btn-primary" : "hr-btn-quiet")"
+                            @onclick='() => SetChartStyleAsync("line")'>
+                        <span>منحنى خطي</span>
+                    </button>
+                </div>
+
+                <button type="button" class="hr-btn hr-btn-quiet hr-btn-xs" @onclick="ToggleChartsVisibility">
+                    <Icon Name="@(showChartsPanel ? "chevron-up" : "chevron-down")" Size="xs" />
+                    <span>@(showChartsPanel ? "طي الرسوم" : "إظهار الرسوم")</span>
+                </button>
+            </div>
+        </div>
+
+        @if (showChartsPanel)
+        {
+            <div class="hr-card-body" style="padding:1.25rem;">
+                @* Row 1: Main Curve Chart by Leave Type (8 cols) + Leave Type Donut (4 cols) *@
+                <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(min(340px, 100%), 1fr));gap:1.25rem;margin-block-end:1.25rem;">
+                    <div style="grid-column: span 2; background:var(--surface-sunken);border:1px solid var(--line-soft);border-radius:var(--r-lg);padding:1rem;min-width:0;">
+                        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.5rem;flex-wrap:wrap;gap:0.5rem;">
+                            <div>
+                                <h3 class="hr-h3" style="margin:0;">منحنى الإجازات الزمني حسب نوع الإجازة (@ChartGroupingTitle)</h3>
+                                <p class="hr-meta" style="margin:0;">مقارنة تطور الإجازات الاعتيادية والمرضية والدراسية والأخرى عبر الزمن</p>
+                            </div>
+                            <span class="hr-badge hr-badge-accent">@(chartMetricMode == "days" ? "وحدة القياس: عدد الأيام" : "وحدة القياس: عدد الأوامر")</span>
+                        </div>
+                        <div id="hr-leaves-timeline-chart" style="min-height:340px;width:100%;"></div>
+                    </div>
+
+                    <div style="background:var(--surface-sunken);border:1px solid var(--line-soft);border-radius:var(--r-lg);padding:1rem;min-width:0;">
+                        <div style="margin-bottom:0.5rem;">
+                            <h3 class="hr-h3" style="margin:0;">حصص أنواع الإجازات</h3>
+                            <p class="hr-meta" style="margin:0;">التوزيع النسبي لإجمالي الإجازات المفلترة</p>
+                        </div>
+                        <div id="hr-leaves-type-chart" style="min-height:320px;width:100%;"></div>
+                    </div>
+                </div>
+
+                @* Row 2: Duration Brackets Combo Chart + Stacked Formations Chart *@
+                <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(min(340px, 100%), 1fr));gap:1.25rem;margin-block-end:1.25rem;">
+                    <div style="background:var(--surface-sunken);border:1px solid var(--line-soft);border-radius:var(--r-lg);padding:1rem;min-width:0;">
+                        <div style="margin-bottom:0.5rem;">
+                            <h3 class="hr-h3" style="margin:0;">توزيع الإجازات حسب مدة الإجازة (مخطط مزدوج: طلبات + أيام)</h3>
+                            <p class="hr-meta" style="margin:0;">مقارنة عدد الأوامر (أعمدة) ومجموع الأيام المستهلكة (منحنى) لكل فئة زمنية</p>
+                        </div>
+                        <div id="hr-leaves-duration-chart" style="min-height:300px;width:100%;"></div>
+                    </div>
+
+                    <div style="background:var(--surface-sunken);border:1px solid var(--line-soft);border-radius:var(--r-lg);padding:1rem;min-width:0;">
+                        <div style="margin-bottom:0.5rem;">
+                            <h3 class="hr-h3" style="margin:0;">توزيع أيام الإجازات حسب التشكيلات الإدارية ونوع الإجازة</h3>
+                            <p class="hr-meta" style="margin:0;">تفصيل أيام الإجازات (اعتيادية / مرضية / دراسية وأخرى) لأعلى 10 تشكيلات</p>
+                        </div>
+                        <div id="hr-leaves-formation-chart" style="min-height:300px;width:100%;"></div>
+                    </div>
+                </div>
+
+                @* Row 3: Monthly Seasonality Chart + Top 10 Employees (Consumed vs Remaining Balance) *@
+                <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(min(340px, 100%), 1fr));gap:1.25rem;">
+                    <div style="background:var(--surface-sunken);border:1px solid var(--line-soft);border-radius:var(--r-lg);padding:1rem;min-width:0;">
+                        <div style="margin-bottom:0.5rem;">
+                            <h3 class="hr-h3" style="margin:0;">التوزيع الموسمي الشهري للإجازات (أشهر الذروة 1 – 12)</h3>
+                            <p class="hr-meta" style="margin:0;">كشف أشهر الذروة في استهلاك أيام وطلبات الإجازات على مدار السنة</p>
+                        </div>
+                        <div id="hr-leaves-seasonality-chart" style="min-height:290px;width:100%;"></div>
+                    </div>
+
+                    <div style="background:var(--surface-sunken);border:1px solid var(--line-soft);border-radius:var(--r-lg);padding:1rem;min-width:0;">
+                        <div style="margin-bottom:0.5rem;">
+                            <h3 class="hr-h3" style="margin:0;">أعلى 10 موظفين استهلاكاً للأيام مقارنةً برصيدهم المتبقي</h3>
+                            <p class="hr-meta" style="margin:0;">ربط مباشر بين مجموع أيام الإجازات المتمتع بها والرصيد الفعلي المتبقي للموظف</p>
+                        </div>
+                        <div id="hr-leaves-top-employees-chart" style="min-height:290px;width:100%;"></div>
+                    </div>
+                </div>
+            </div>
+        }
+    </section>
+
+    @* ---------- 5. View Mode Tabs: Detailed Leave Orders vs Linked Employee Days & Balances vs Formations & Years ---------- *@
+    <section class="hr-card">
+        <div class="hr-card-head hr-recordhead hr-no-print" style="flex-wrap:wrap;gap:0.75rem;">
+            <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+                <button type="button"
+                        class="hr-btn @(activeDataView == "records" ? "hr-btn-primary" : "hr-btn-secondary") hr-btn-sm"
+                        @onclick='() => activeDataView = "records"'>
+                    <Icon Name="clipboard-document-list" Size="xs" />
+                    <span>سجل أوامر الإجازات التفصيلي (@N(totalFilteredCount))</span>
+                </button>
+                <button type="button"
+                        class="hr-btn @(activeDataView == "employee_days" ? "hr-btn-primary" : "hr-btn-secondary") hr-btn-sm"
+                        @onclick='() => activeDataView = "employee_days"'>
+                    <Icon Name="users" Size="xs" />
+                    <span>تقرير ربط عدد أيام الإجازات وأرصدة الموظفين (@N(employeeDaysSummaries.Count))</span>
+                </button>
+                <button type="button"
+                        class="hr-btn @(activeDataView == "formations_years" ? "hr-btn-primary" : "hr-btn-secondary") hr-btn-sm"
+                        @onclick='() => activeDataView = "formations_years"'>
+                    <Icon Name="building-office-2" Size="xs" />
+                    <span>تحليل التشكيلات والسنوات (@N(formationLeaveSummaries.Count))</span>
+                </button>
+            </div>
+
+            <div class="hr-recordhead-controls" style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+                <button type="button" class="hr-btn hr-btn-secondary hr-btn-sm" @onclick="ExportLeavesExcelAsync" disabled="@(isLoading || isExporting)">
+                    <Icon Name="document-arrow-down" Size="xs" />
+                    <span>سحب تقرير Excel (.xlsx)</span>
+                </button>
+                <button type="button" class="hr-btn hr-btn-secondary hr-btn-sm" @onclick="ExportLeavesPdfAsync" disabled="@(isLoading || isExporting)">
+                    <Icon Name="printer" Size="xs" />
+                    <span>سحب تقرير PDF شامل</span>
+                </button>
+                @if (activeDataView == "records")
+                {
+                    <div class="hr-inlinefield">
+                        <label class="hr-meta" for="leaves-pagesize">لكل صفحة</label>
+                        <select id="leaves-pagesize" class="hr-select hr-select-compact" value="@pageSize" @onchange="OnPageSizeChanged">
+                            <option value="15">15</option>
+                            <option value="30">30</option>
+                            <option value="50">50</option>
+                            <option value="100">100</option>
+                        </select>
+                    </div>
+                }
             </div>
         </div>
 
@@ -335,6 +690,162 @@
                         <span>تسجيل أول إجازة</span>
                     </button>
                 }
+            </div>
+        }
+        else if (activeDataView == "employee_days")
+        {
+            @* Linked Report: Employee Leave Days Consumed & Remaining Balances *@
+            <div class="hr-tablewrap">
+                <table class="hr-table hr-table-tight">
+                    <caption class="hr-sr">تقرير ربط عدد أيام الإجازات المتراكمة وأرصدة الموظفين</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col" style="width:50px;text-align:center;">#</th>
+                            <th scope="col" style="min-width:230px;">الموظف والرقم الوظيفي</th>
+                            <th scope="col">التشكيل الإداري والعنوان</th>
+                            <th scope="col" style="text-align:center;">عدد الأوامر</th>
+                            <th scope="col" style="text-align:center;">مجموع أيام الإجازات</th>
+                            <th scope="col" style="text-align:center;">أيام اعتيادية</th>
+                            <th scope="col" style="text-align:center;">أيام مرضية</th>
+                            <th scope="col" style="text-align:center;">دراسية / أخرى</th>
+                            <th scope="col" style="text-align:center;">متوسط / أطول إجازة</th>
+                            <th scope="col" style="text-align:center;">الرصيد المتبقي المعتمد</th>
+                            <th scope="col" style="text-align:center;">الموقف اليوم</th>
+                            <th scope="col" class="hr-no-print" style="text-align:center;">أضبارة الإجازات</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @{
+                            int empRank = 1;
+                        }
+                        @foreach (var empRow in employeeDaysSummaries.Take(150))
+                        {
+                            <tr @key="empRow.EmployeeID">
+                                <td class="hr-num" style="text-align:center;color:var(--text-muted);">@(empRank++)</td>
+                                <td>
+                                    <div class="hr-identity">
+                                        <span class="hr-avatar hr-avatar-sm" style="background:@AvatarTone(empRow.EmployeeID);color:#fff;font-weight:600;">
+                                            @AvatarInitials.FromName(empRow.EmployeeName)
+                                        </span>
+                                        <div>
+                                            <button type="button" class="hr-linklike hr-cell-strong" @onclick="() => OpenEmployeeDossier(empRow.EmployeeID)">
+                                                @empRow.EmployeeName
+                                            </button>
+                                            <div class="hr-cell-sub">الرقم: <span class="hr-num">@empRow.EmployeeID</span></div>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td>
+                                    <div class="hr-cell-strong hr-truncate" style="max-width:200px;" title="@empRow.FormationName">@empRow.FormationName</div>
+                                    <div class="hr-cell-sub hr-truncate" style="max-width:200px;">@empRow.JobTitleName</div>
+                                </td>
+                                <td style="text-align:center;">
+                                    <span class="hr-badge hr-num">@N(empRow.RequestsCount) أمر</span>
+                                </td>
+                                <td style="text-align:center;">
+                                    <span class="hr-badge hr-badge-accent hr-num" style="font-weight:700;font-size:0.95rem;">
+                                        @N(empRow.TotalDaysConsumed) يوم
+                                    </span>
+                                </td>
+                                <td style="text-align:center;">
+                                    <span class="hr-num" style="color:var(--ok);font-weight:600;">@N(empRow.RegularDays) يوم</span>
+                                </td>
+                                <td style="text-align:center;">
+                                    <span class="hr-num" style="color:var(--warn);font-weight:600;">@N(empRow.SickDays) يوم</span>
+                                </td>
+                                <td style="text-align:center;">
+                                    <span class="hr-num">@N(empRow.OtherDays) يوم</span>
+                                </td>
+                                <td style="text-align:center;">
+                                    <div class="hr-num" style="font-weight:600;">متوسط @((empRow.RequestsCount > 0 ? (double)empRow.TotalDaysConsumed / empRow.RequestsCount : 0).ToString("0.0")) يوم</div>
+                                    <div class="hr-cell-sub hr-num">أطول إجازة: @empRow.MaxSingleLeaveDays يوم</div>
+                                </td>
+                                <td style="text-align:center;">
+                                    <span class="hr-badge hr-num" style="background:color-mix(in srgb, var(--cbi-copper) 14%, var(--surface));color:var(--cbi-copper);font-weight:700;">
+                                        @empRow.RemainingBalanceText
+                                    </span>
+                                </td>
+                                <td style="text-align:center;">
+                                    @if (empRow.IsCurrentlyOnLeave)
+                                    {
+                                        <span class="hr-badge hr-badge-warn">مجاز حالياً</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="hr-badge hr-badge-ok">مباشر بالدوام</span>
+                                    }
+                                </td>
+                                <td class="hr-no-print" style="text-align:center;">
+                                    <button type="button" class="hr-btn hr-btn-primary hr-btn-xs" @onclick="() => OpenEmployeeDossier(empRow.EmployeeID)">
+                                        <Icon Name="identification" Size="xs" />
+                                        <span>فتح الأضبارة</span>
+                                    </button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        else if (activeDataView == "formations_years")
+        {
+            @* Formations & Years Analytical Matrix *@
+            <div class="hr-tablewrap">
+                <table class="hr-table hr-table-tight">
+                    <caption class="hr-sr">تحليل الإجازات وأيام التمتع حسب التشكيلات الإدارية</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col" style="width:50px;text-align:center;">#</th>
+                            <th scope="col">التشكيل الإداري / الدائرة</th>
+                            <th scope="col" style="text-align:center;">عدد الموظفين المستفيدين</th>
+                            <th scope="col" style="text-align:center;">إجمالي أوامر الإجازة</th>
+                            <th scope="col" style="text-align:center;">مجموع الأيام المستهلكة</th>
+                            <th scope="col" style="text-align:center;">أيام اعتيادية</th>
+                            <th scope="col" style="text-align:center;">أيام مرضية</th>
+                            <th scope="col" style="text-align:center;">دراسية / أخرى</th>
+                            <th scope="col" style="text-align:center;">متوسط الأيام للموظف</th>
+                            <th scope="col" style="text-align:center;">المجازون اليوم</th>
+                            <th scope="col" class="hr-no-print" style="text-align:center;">تصفية بالتشكيل</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @{
+                            int fIdx = 1;
+                        }
+                        @foreach (var fm in formationLeaveSummaries)
+                        {
+                            <tr>
+                                <td class="hr-num" style="text-align:center;color:var(--text-muted);">@(fIdx++)</td>
+                                <td><strong class="hr-cell-strong">@fm.FormationName</strong></td>
+                                <td style="text-align:center;"><span class="hr-num">@N(fm.EmployeesCount) موظف</span></td>
+                                <td style="text-align:center;"><span class="hr-badge hr-num">@N(fm.RequestsCount) أمر</span></td>
+                                <td style="text-align:center;"><span class="hr-badge hr-badge-accent hr-num" style="font-weight:700;">@N(fm.TotalDays) يوم</span></td>
+                                <td style="text-align:center;"><span class="hr-num" style="color:var(--ok);font-weight:600;">@N(fm.RegularDays)</span></td>
+                                <td style="text-align:center;"><span class="hr-num" style="color:var(--warn);font-weight:600;">@N(fm.SickDays)</span></td>
+                                <td style="text-align:center;"><span class="hr-num">@N(fm.OtherDays)</span></td>
+                                <td style="text-align:center;"><span class="hr-num" style="font-weight:600;">@fm.AverageDaysPerEmployee.ToString("0.0") يوم</span></td>
+                                <td style="text-align:center;">
+                                    @if (fm.CurrentlyOnLeave > 0)
+                                    {
+                                        <span class="hr-badge hr-badge-warn hr-num">@fm.CurrentlyOnLeave مجاز</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="hr-meta">0</span>
+                                    }
+                                </td>
+                                <td class="hr-no-print" style="text-align:center;">
+                                    @if (fm.FormationId.HasValue)
+                                    {
+                                        <button type="button" class="hr-btn hr-btn-secondary hr-btn-xs" @onclick="() => FilterByFormationAsync(fm.FormationId.Value)">
+                                            <span>عرض سجلات التشكيل</span>
+                                        </button>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
             </div>
         }
         else
@@ -1155,9 +1666,29 @@
     private string searchQuery = string.Empty;
     private int? selectedLeaveTypeId;
     private int? selectedFormationId;
+    private int? selectedGradeId;
+    private int? selectedYear;
+    private int? selectedMonth;
     private string selectedStatus = string.Empty;
     private DateOnly? filterStartDate;
     private DateOnly? filterEndDate;
+    private string quickPeriod = "all";
+    private string selectedDurationBracket = "all";
+    private string selectedBalanceBracket = "all";
+    private string selectedTimingScope = "all";
+    private string sortBy = "date_desc";
+    private int? filterMinDays;
+    private int? filterMaxDays;
+
+    // Charts & View State
+    private string chartGrouping = "monthly"; // "yearly", "monthly", "daily"
+    private string chartMetricMode = "days";  // "days", "count"
+    private string chartStyle = "area";       // "area", "bar", "line"
+    private bool showChartsPanel = true;
+    private bool chartsNeedRender = false;
+    private bool scriptsLoaded = false;
+    private string activeDataView = "records"; // "records", "employee_days", "formations_years"
+    private bool isExporting = false;
 
     // Pagination
     private int currentPage = 1;
@@ -1171,11 +1702,27 @@
     private int totalRecordsCount = 0;
     private int totalDaysConsumed = 0;
     private int currentlyOnLeaveCount = 0;
+    private int returningWithin3DaysCount = 0;
+    private int filteredDaysSum = 0;
+    private double filteredAverageDays = 0;
+    private int filteredDistinctEmployeesCount = 0;
+    private decimal filteredEmployeesTotalBalance = 0;
+    private string topLeaveTypeName = "—";
+    private int topLeaveTypeDays = 0;
+    private double topLeaveTypeShare = 0;
+    private int extendedLeavesCount = 0;
+    private int extendedLeavesDays = 0;
 
     // Data lists
     private List<EmployeeLeave> leaves = new();
+    private List<EmployeeLeave> allFilteredLeaves = new();
+    private List<LeaveTypeCardItem> typeStatsBreakdown = new();
+    private List<EmployeeLeaveDaysBalanceRow> employeeDaysSummaries = new();
+    private List<FormationLeaveMatrixRow> formationLeaveSummaries = new();
     private List<LeaveType> leaveTypes = new();
     private List<Formation> formations = new();
+    private List<Grade> grades = new();
+    private List<int> availableYears = new();
     private Dictionary<string, string> photoThumbnails = new();
 
     // Quick employee lookup
@@ -1226,9 +1773,60 @@
         !string.IsNullOrWhiteSpace(searchQuery) ||
         selectedLeaveTypeId.HasValue ||
         selectedFormationId.HasValue ||
+        selectedGradeId.HasValue ||
+        selectedYear.HasValue ||
+        selectedMonth.HasValue ||
         !string.IsNullOrWhiteSpace(selectedStatus) ||
         filterStartDate.HasValue ||
-        filterEndDate.HasValue;
+        filterEndDate.HasValue ||
+        filterMinDays.HasValue ||
+        filterMaxDays.HasValue ||
+        selectedBalanceBracket != "all" ||
+        selectedTimingScope != "all" ||
+        sortBy != "date_desc" ||
+        quickPeriod != "all";
+
+    private string ChartGroupingTitle => chartGrouping switch
+    {
+        "yearly" => "تجميع سنوي",
+        "daily" => "تجميع يومي",
+        _ => "تجميع شهري"
+    };
+
+    private string ActiveFiltersSummaryText
+    {
+        get
+        {
+            var parts = new List<string>();
+            if (selectedLeaveTypeId.HasValue)
+            {
+                var lt = leaveTypes.FirstOrDefault(t => t.Id == selectedLeaveTypeId.Value);
+                if (lt != null) parts.Add($"النوع: {lt.Name}");
+            }
+            if (selectedFormationId.HasValue)
+            {
+                var fm = formations.FirstOrDefault(f => f.Id == selectedFormationId.Value);
+                if (fm != null) parts.Add($"التشكيل: {fm.Name}");
+            }
+            if (filterMinDays.HasValue || filterMaxDays.HasValue)
+            {
+                parts.Add($"الأيام: {filterMinDays?.ToString() ?? "1"}–{filterMaxDays?.ToString() ?? "∞"} يوم");
+            }
+            if (!string.IsNullOrWhiteSpace(selectedStatus))
+            {
+                parts.Add($"الحالة: {selectedStatus}");
+            }
+            if (filterStartDate.HasValue || filterEndDate.HasValue)
+            {
+                parts.Add($"الفترة: {D(filterStartDate)} إلى {D(filterEndDate)}");
+            }
+            if (!string.IsNullOrWhiteSpace(searchQuery))
+            {
+                parts.Add($"بحث: \"{searchQuery.Trim()}\"");
+            }
+            return parts.Count == 0 ? "جميع سجلات الإجازات المعتمدة" : string.Join(" • ", parts);
+        }
+    }
 
     protected override async Task OnInitializedAsync()
     {
@@ -1241,6 +1839,15 @@
         }
     }
 
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (chartsNeedRender && showChartsPanel && !isLoading)
+        {
+            chartsNeedRender = false;
+            await RenderChartsAsync();
+        }
+    }
+
     private async Task LoadLookupsAsync()
     {
         try
@@ -1250,6 +1857,12 @@
 
             leaveTypes = await db.LeaveTypes.AsNoTracking().OrderBy(t => t.Name).ToListAsync();
             formations = await db.Formations.AsNoTracking().OrderBy(f => f.Name).ToListAsync();
+            grades = await db.Grades.AsNoTracking().OrderBy(g => g.Id).ToListAsync();
+            availableYears = await db.EmployeeLeaves.AsNoTracking()
+                .Select(l => l.StartDate.Year)
+                .Distinct()
+                .OrderByDescending(y => y)
+                .ToListAsync();
         }
         catch (Exception ex)
         {
@@ -1270,11 +1883,19 @@
             // 1. Overall stats
             totalRecordsCount = await db.EmployeeLeaves.CountAsync();
             totalDaysConsumed = totalRecordsCount > 0 ? await db.EmployeeLeaves.SumAsync(l => l.DaysCount) : 0;
-            currentlyOnLeaveCount = await db.EmployeeLeaves
+
+            var activeTodayLeaves = await db.EmployeeLeaves.AsNoTracking()
                 .Where(l => l.StartDate <= today && l.EndDate >= today)
-                .Select(l => l.EmployeeId)
+                .Select(l => new { l.EmployeeId, l.EndDate })
+                .ToListAsync();
+
+            currentlyOnLeaveCount = activeTodayLeaves.Select(x => x.EmployeeId).Distinct().Count();
+            var threeDaysAhead = today.AddDays(3);
+            returningWithin3DaysCount = activeTodayLeaves
+                .Where(x => x.EndDate >= today && x.EndDate <= threeDaysAhead)
+                .Select(x => x.EmployeeId)
                 .Distinct()
-                .CountAsync();
+                .Count();
 
             // 2. Query with filters
             var query = db.EmployeeLeaves.AsNoTracking()
@@ -1307,32 +1928,195 @@
                 query = query.Where(l => l.Employee.FormationId == selectedFormationId.Value);
             }
 
+            if (selectedGradeId.HasValue)
+            {
+                query = query.Where(l => l.Employee.GradeId == selectedGradeId.Value);
+            }
+
+            if (selectedYear.HasValue)
+            {
+                query = query.Where(l => l.StartDate.Year == selectedYear.Value);
+            }
+
+            if (selectedMonth.HasValue)
+            {
+                query = query.Where(l => l.StartDate.Month == selectedMonth.Value);
+            }
+
             if (!string.IsNullOrWhiteSpace(selectedStatus))
             {
                 query = query.Where(l => l.Status == selectedStatus);
             }
 
-            if (filterStartDate.HasValue)
+            query = selectedBalanceBracket switch
             {
-                query = query.Where(l => l.StartDate >= filterStartDate.Value);
+                "low" => query.Where(l => l.Employee.LeaveBalance.HasValue && l.Employee.LeaveBalance.Value < 15),
+                "mid" => query.Where(l => l.Employee.LeaveBalance.HasValue && l.Employee.LeaveBalance.Value >= 15 && l.Employee.LeaveBalance.Value <= 60),
+                "high" => query.Where(l => l.Employee.LeaveBalance.HasValue && l.Employee.LeaveBalance.Value > 60),
+                "none" => query.Where(l => !l.Employee.LeaveBalance.HasValue),
+                _ => query
+            };
+
+            var threeDaysLimit = today.AddDays(3);
+            query = selectedTimingScope switch
+            {
+                "active_today" => query.Where(l => l.StartDate <= today && l.EndDate >= today),
+                "returning_3d" => query.Where(l => l.StartDate <= today && l.EndDate >= today && l.EndDate <= threeDaysLimit),
+                "upcoming" => query.Where(l => l.StartDate > today),
+                "past" => query.Where(l => l.EndDate < today),
+                _ => query
+            };
+
+            if (quickPeriod == "active_today")
+            {
+                query = query.Where(l => l.StartDate <= today && l.EndDate >= today);
+            }
+            else
+            {
+                if (filterStartDate.HasValue)
+                {
+                    query = query.Where(l => l.StartDate >= filterStartDate.Value);
+                }
+
+                if (filterEndDate.HasValue)
+                {
+                    query = query.Where(l => l.EndDate <= filterEndDate.Value);
+                }
             }
 
-            if (filterEndDate.HasValue)
+            if (filterMinDays.HasValue)
             {
-                query = query.Where(l => l.EndDate <= filterEndDate.Value);
+                query = query.Where(l => l.DaysCount >= filterMinDays.Value);
             }
 
-            totalFilteredCount = await query.CountAsync();
+            if (filterMaxDays.HasValue)
+            {
+                query = query.Where(l => l.DaysCount <= filterMaxDays.Value);
+            }
 
-            leaves = await query
-                .OrderByDescending(l => l.StartDate)
-                .ThenByDescending(l => l.Id)
+            query = sortBy switch
+            {
+                "date_asc" => query.OrderBy(l => l.StartDate).ThenBy(l => l.Id),
+                "days_desc" => query.OrderByDescending(l => l.DaysCount).ThenByDescending(l => l.StartDate),
+                "days_asc" => query.OrderBy(l => l.DaysCount).ThenByDescending(l => l.StartDate),
+                "name_asc" => query.OrderBy(l => l.Employee.Name).ThenByDescending(l => l.StartDate),
+                "balance_desc" => query.OrderByDescending(l => l.Employee.LeaveBalance ?? -1).ThenByDescending(l => l.StartDate),
+                _ => query.OrderByDescending(l => l.StartDate).ThenByDescending(l => l.Id)
+            };
+
+            allFilteredLeaves = await query.ToListAsync();
+
+            totalFilteredCount = allFilteredLeaves.Count;
+            filteredDaysSum = allFilteredLeaves.Sum(l => l.DaysCount);
+            filteredAverageDays = totalFilteredCount > 0 ? Math.Round((double)filteredDaysSum / totalFilteredCount, 1) : 0;
+
+            var distinctEmps = allFilteredLeaves
+                .Where(l => l.Employee != null)
+                .GroupBy(l => l.EmployeeId)
+                .Select(g => g.First().Employee)
+                .ToList();
+
+            filteredDistinctEmployeesCount = distinctEmps.Count;
+            filteredEmployeesTotalBalance = distinctEmps.Sum(e => e.LeaveBalance ?? 0m);
+
+            var extended = allFilteredLeaves.Where(l => l.DaysCount > 10).ToList();
+            extendedLeavesCount = extended.Count;
+            extendedLeavesDays = extended.Sum(l => l.DaysCount);
+
+            // Breakdown by Leave Type
+            int denomDays = Math.Max(1, filteredDaysSum);
+            typeStatsBreakdown = allFilteredLeaves
+                .GroupBy(l => new { l.LeaveTypeId, Name = l.LeaveType?.Name ?? "غير محدد" })
+                .Select(g => new LeaveTypeCardItem
+                {
+                    LeaveTypeId = g.Key.LeaveTypeId,
+                    TypeName = g.Key.Name,
+                    RequestsCount = g.Count(),
+                    TotalDays = g.Sum(x => x.DaysCount),
+                    AverageDays = Math.Round((double)g.Sum(x => x.DaysCount) / g.Count(), 1),
+                    ShareOfDaysPercent = Math.Round(g.Sum(x => x.DaysCount) * 100.0 / denomDays, 1),
+                    DistinctEmployees = g.Select(x => x.EmployeeId).Distinct().Count()
+                })
+                .OrderByDescending(x => x.TotalDays)
+                .ToList();
+
+            if (typeStatsBreakdown.Count > 0)
+            {
+                topLeaveTypeName = typeStatsBreakdown[0].TypeName;
+                topLeaveTypeDays = typeStatsBreakdown[0].TotalDays;
+                topLeaveTypeShare = typeStatsBreakdown[0].ShareOfDaysPercent;
+            }
+            else
+            {
+                topLeaveTypeName = "—";
+                topLeaveTypeDays = 0;
+                topLeaveTypeShare = 0;
+            }
+
+            // Linked Employee Leave Days & Balances Summary
+            employeeDaysSummaries = allFilteredLeaves
+                .Where(l => l.Employee != null)
+                .GroupBy(l => l.EmployeeId)
+                .Select(g =>
+                {
+                    var emp = g.First().Employee;
+                    var lastL = g.OrderByDescending(x => x.StartDate).First();
+                    int regDays = g.Where(x => (x.LeaveType?.Name ?? "").Contains("اعتياد")).Sum(x => x.DaysCount);
+                    int sickDays = g.Where(x => (x.LeaveType?.Name ?? "").Contains("مرض")).Sum(x => x.DaysCount);
+                    int totDays = g.Sum(x => x.DaysCount);
+                    return new EmployeeLeaveDaysBalanceRow
+                    {
+                        EmployeeID = emp.EmployeeID,
+                        EmployeeName = emp.Name,
+                        FormationName = emp.Formation?.Name ?? "غير محدد",
+                        JobTitleName = emp.PositionTitle?.Name ?? emp.JobTitle?.Name ?? "—",
+                        RequestsCount = g.Count(),
+                        TotalDaysConsumed = totDays,
+                        RegularDays = regDays,
+                        SickDays = sickDays,
+                        OtherDays = Math.Max(0, totDays - regDays - sickDays),
+                        MaxSingleLeaveDays = g.Max(x => x.DaysCount),
+                        RemainingBalanceText = emp.LeaveBalance.HasValue ? $"{emp.LeaveBalance.Value:G29} يوم" : "غير مسجل",
+                        LastLeaveDateText = D(lastL.StartDate),
+                        IsCurrentlyOnLeave = g.Any(x => x.StartDate <= today && x.EndDate >= today)
+                    };
+                })
+                .OrderByDescending(x => x.TotalDaysConsumed)
+                .ThenByDescending(x => x.RequestsCount)
+                .ToList();
+
+            // Formations Leave Matrix
+            formationLeaveSummaries = allFilteredLeaves
+                .GroupBy(l => new { FormationId = l.Employee?.FormationId, Name = l.Employee?.Formation?.Name ?? "غير محدد" })
+                .Select(g =>
+                {
+                    int empCnt = g.Select(x => x.EmployeeId).Distinct().Count();
+                    int totDays = g.Sum(x => x.DaysCount);
+                    int regDays = g.Where(x => (x.LeaveType?.Name ?? "").Contains("اعتياد")).Sum(x => x.DaysCount);
+                    int sickDays = g.Where(x => (x.LeaveType?.Name ?? "").Contains("مرض")).Sum(x => x.DaysCount);
+                    return new FormationLeaveMatrixRow
+                    {
+                        FormationId = g.Key.FormationId,
+                        FormationName = g.Key.Name,
+                        EmployeesCount = empCnt,
+                        RequestsCount = g.Count(),
+                        TotalDays = totDays,
+                        RegularDays = regDays,
+                        SickDays = sickDays,
+                        OtherDays = Math.Max(0, totDays - regDays - sickDays),
+                        AverageDaysPerEmployee = empCnt > 0 ? Math.Round((double)totDays / empCnt, 1) : 0,
+                        CurrentlyOnLeave = g.Where(x => x.StartDate <= today && x.EndDate >= today).Select(x => x.EmployeeId).Distinct().Count()
+                    };
+                })
+                .OrderByDescending(x => x.TotalDays)
+                .ToList();
+
+            leaves = allFilteredLeaves
                 .Skip((currentPage - 1) * pageSize)
                 .Take(pageSize)
-                .ToListAsync();
+                .ToList();
 
-            // Thumbnail URLs for employees in view. The browser fetches them from
-            // the photo endpoint; only the active version is read here.
+            // Thumbnail URLs for employees in view.
             var allEmpIds = leaves.Select(l => l.Employee.EmployeeID).Distinct().ToList();
             var activePhotos = allEmpIds.Count > 0
                 ? await db.EmployeeProfilePhotos.AsNoTracking()
@@ -1346,6 +2130,8 @@
             {
                 photoThumbnails[photo.EmployeeID] = ProfilePhotoUrls.Thumbnail(photo.EmployeeID, photo.Version);
             }
+
+            chartsNeedRender = true;
         }
         catch (Exception ex)
         {
@@ -1355,6 +2141,308 @@
         finally
         {
             isLoading = false;
+        }
+    }
+
+    private async Task RenderChartsAsync()
+    {
+        if (!showChartsPanel) return;
+
+        try
+        {
+            if (!scriptsLoaded)
+            {
+                await JSRuntime.InvokeVoidAsync("hrLoadScript", "js/apexcharts.min.js");
+                await JSRuntime.InvokeVoidAsync("hrLoadScript", "js/hr-leaves-charts.js");
+                scriptsLoaded = true;
+            }
+
+            var payload = BuildChartsPayload();
+            await JSRuntime.InvokeVoidAsync("HrLeavesCharts.renderAll", payload);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Failed rendering ApexCharts on Leaves page");
+        }
+    }
+
+    private object BuildChartsPayload()
+    {
+        bool byCount = chartMetricMode == "count";
+
+        // 1. Time buckets (yearly, monthly, or daily)
+        var orderedAsc = allFilteredLeaves.OrderBy(l => l.StartDate).ToList();
+
+        string FormatBucketKey(DateOnly d) => chartGrouping switch
+        {
+            "yearly" => d.Year.ToString(CultureInfo.InvariantCulture),
+            "daily" => d.ToString("yyyy/MM/dd", CultureInfo.InvariantCulture),
+            _ => d.ToString("yyyy/MM", CultureInfo.InvariantCulture)
+        };
+
+        var allKeys = orderedAsc.Select(l => FormatBucketKey(l.StartDate)).Distinct().ToList();
+        if (chartGrouping == "daily" && allKeys.Count > 45)
+        {
+            allKeys = allKeys.Skip(allKeys.Count - 45).ToList();
+        }
+        else if (chartGrouping == "monthly" && allKeys.Count > 36)
+        {
+            allKeys = allKeys.Skip(allKeys.Count - 36).ToList();
+        }
+
+        // Top 4 leave types + "أخرى" if more
+        var topTypes = typeStatsBreakdown.Take(4).Select(t => t.TypeName).ToList();
+        var timelineSeries = new List<object>();
+
+        foreach (var tName in topTypes)
+        {
+            var dataPoints = allKeys.Select(k =>
+            {
+                var matching = orderedAsc.Where(l => FormatBucketKey(l.StartDate) == k && (l.LeaveType?.Name ?? "غير محدد") == tName);
+                return byCount ? matching.Count() : matching.Sum(x => x.DaysCount);
+            }).ToList();
+
+            timelineSeries.Add(new { name = tName, data = dataPoints });
+        }
+
+        if (typeStatsBreakdown.Count > 4)
+        {
+            var otherData = allKeys.Select(k =>
+            {
+                var matching = orderedAsc.Where(l => FormatBucketKey(l.StartDate) == k && !topTypes.Contains(l.LeaveType?.Name ?? "غير محدد"));
+                return byCount ? matching.Count() : matching.Sum(x => x.DaysCount);
+            }).ToList();
+
+            if (otherData.Any(v => v > 0))
+            {
+                timelineSeries.Add(new { name = "أنواع أخرى", data = otherData });
+            }
+        }
+
+        // 2. Donut by Type
+        var byTypeLabels = typeStatsBreakdown.Select(t => t.TypeName).ToList();
+        var byTypeValues = typeStatsBreakdown.Select(t => byCount ? t.RequestsCount : t.TotalDays).ToList();
+
+        // 3. Duration Brackets
+        var brackets = ComputeDurationBrackets();
+        var durLabels = brackets.Select(b => b.BracketLabel).ToList();
+        var durCounts = brackets.Select(b => b.RequestsCount).ToList();
+        var durDays = brackets.Select(b => b.TotalDays).ToList();
+
+        // 4. Top Formations (Stacked by Leave Type)
+        var topFormations = formationLeaveSummaries.Take(10).ToList();
+
+        // 5. Monthly Seasonality (Months 1..12)
+        string[] monthNames =
+        [
+            "1 - كانون الثاني", "2 - شباط", "3 - آذار", "4 - نيسان",
+            "5 - أيار", "6 - حزيران", "7 - تموز", "8 - آب",
+            "9 - أيلول", "10 - تشرين الأول", "11 - تشرين الثاني", "12 - كانون الأول"
+        ];
+        var seasonDays = new List<int>();
+        var seasonCounts = new List<int>();
+        for (int m = 1; m <= 12; m++)
+        {
+            var mLeaves = allFilteredLeaves.Where(l => l.StartDate.Month == m);
+            seasonDays.Add(mLeaves.Sum(x => x.DaysCount));
+            seasonCounts.Add(mLeaves.Count());
+        }
+
+        // 6. Top 10 Employees (Consumed Days vs Remaining Leave Balance)
+        var topEmps = employeeDaysSummaries.Take(10).ToList();
+
+        return new
+        {
+            metricMode = chartMetricMode,
+            chartStyle = chartStyle,
+            timeline = new
+            {
+                categories = allKeys,
+                series = timelineSeries
+            },
+            byType = new
+            {
+                labels = byTypeLabels,
+                values = byTypeValues
+            },
+            byDuration = new
+            {
+                labels = durLabels,
+                counts = durCounts,
+                days = durDays
+            },
+            byFormation = new
+            {
+                labels = topFormations.Select(f => f.FormationName).ToList(),
+                regularDays = topFormations.Select(f => f.RegularDays).ToList(),
+                sickDays = topFormations.Select(f => f.SickDays).ToList(),
+                otherDays = topFormations.Select(f => f.OtherDays).ToList()
+            },
+            bySeasonality = new
+            {
+                labels = monthNames,
+                days = seasonDays,
+                counts = seasonCounts
+            },
+            byTopEmployees = new
+            {
+                names = topEmps.Select(e => e.EmployeeName).ToList(),
+                consumedDays = topEmps.Select(e => e.TotalDaysConsumed).ToList(),
+                remainingBalances = topEmps.Select(e =>
+                {
+                    var empObj = allFilteredLeaves.FirstOrDefault(x => x.Employee?.EmployeeID == e.EmployeeID)?.Employee;
+                    return (int)Math.Round(empObj?.LeaveBalance ?? 0m);
+                }).ToList()
+            }
+        };
+    }
+
+    private List<LeaveDurationBracketRow> ComputeDurationBrackets()
+    {
+        var defs = new (string Label, int Min, int Max)[]
+        {
+            ("يوم واحد (1 يوم)", 1, 1),
+            ("قصيرة (2–3 أيام)", 2, 3),
+            ("أسبوعية (4–7 أيام)", 4, 7),
+            ("نصف شهرية (8–14 يوماً)", 8, 14),
+            ("شهرية (15–30 يوماً)", 15, 30),
+            ("ممتدة (+30 يوماً)", 31, int.MaxValue)
+        };
+
+        int totReq = Math.Max(1, allFilteredLeaves.Count);
+        int totDays = Math.Max(1, filteredDaysSum);
+
+        var result = new List<LeaveDurationBracketRow>();
+        foreach (var d in defs)
+        {
+            var sub = allFilteredLeaves.Where(l => l.DaysCount >= d.Min && l.DaysCount <= d.Max).ToList();
+            int c = sub.Count;
+            int days = sub.Sum(x => x.DaysCount);
+            result.Add(new LeaveDurationBracketRow
+            {
+                BracketLabel = d.Label,
+                RequestsCount = c,
+                TotalDays = days,
+                ShareOfRequestsPercent = Math.Round(c * 100.0 / totReq, 1),
+                ShareOfDaysPercent = Math.Round(days * 100.0 / totDays, 1)
+            });
+        }
+        return result;
+    }
+
+    private async Task ApplyQuickPeriod(string period)
+    {
+        quickPeriod = period;
+        switch (period)
+        {
+            case "this_year":
+                filterStartDate = new DateOnly(today.Year, 1, 1);
+                filterEndDate = new DateOnly(today.Year, 12, 31);
+                break;
+            case "last_12m":
+                filterStartDate = today.AddMonths(-12);
+                filterEndDate = today;
+                break;
+            case "last_6m":
+                filterStartDate = today.AddMonths(-6);
+                filterEndDate = today;
+                break;
+            case "this_month":
+                filterStartDate = new DateOnly(today.Year, today.Month, 1);
+                filterEndDate = filterStartDate.Value.AddMonths(1).AddDays(-1);
+                break;
+            default:
+                filterStartDate = null;
+                filterEndDate = null;
+                break;
+        }
+        currentPage = 1;
+        await LoadDataAsync();
+    }
+
+    private async Task OnCustomDateChanged()
+    {
+        quickPeriod = (filterStartDate.HasValue || filterEndDate.HasValue) ? "custom" : "all";
+        currentPage = 1;
+        await LoadDataAsync();
+    }
+
+    private async Task OnDurationBracketChanged()
+    {
+        switch (selectedDurationBracket)
+        {
+            case "1":
+                filterMinDays = 1; filterMaxDays = 1;
+                break;
+            case "2_3":
+                filterMinDays = 2; filterMaxDays = 3;
+                break;
+            case "4_7":
+                filterMinDays = 4; filterMaxDays = 7;
+                break;
+            case "8_14":
+                filterMinDays = 8; filterMaxDays = 14;
+                break;
+            case "15_30":
+                filterMinDays = 15; filterMaxDays = 30;
+                break;
+            case "31_plus":
+                filterMinDays = 31; filterMaxDays = null;
+                break;
+            default:
+                filterMinDays = null; filterMaxDays = null;
+                break;
+        }
+        currentPage = 1;
+        await LoadDataAsync();
+    }
+
+    private async Task SelectLeaveTypeCard(int? typeId)
+    {
+        selectedLeaveTypeId = typeId;
+        currentPage = 1;
+        await LoadDataAsync();
+    }
+
+    private async Task SetChartGroupingAsync(string grouping)
+    {
+        chartGrouping = grouping;
+        await RenderChartsAsync();
+    }
+
+    private async Task SetChartMetricModeAsync(string mode)
+    {
+        chartMetricMode = mode;
+        await RenderChartsAsync();
+    }
+
+    private async Task SetChartStyleAsync(string style)
+    {
+        chartStyle = style;
+        await RenderChartsAsync();
+    }
+
+    private async Task OnYearOrMonthFilterChanged()
+    {
+        quickPeriod = (selectedYear.HasValue || selectedMonth.HasValue) ? "custom" : quickPeriod;
+        currentPage = 1;
+        await LoadDataAsync();
+    }
+
+    private async Task FilterByFormationAsync(int formationId)
+    {
+        selectedFormationId = formationId;
+        activeDataView = "records";
+        currentPage = 1;
+        await LoadDataAsync();
+    }
+
+    private void ToggleChartsVisibility()
+    {
+        showChartsPanel = !showChartsPanel;
+        if (showChartsPanel)
+        {
+            chartsNeedRender = true;
         }
     }
 
@@ -1369,9 +2457,19 @@
         searchQuery = string.Empty;
         selectedLeaveTypeId = null;
         selectedFormationId = null;
+        selectedGradeId = null;
+        selectedYear = null;
+        selectedMonth = null;
         selectedStatus = string.Empty;
         filterStartDate = null;
         filterEndDate = null;
+        quickPeriod = "all";
+        selectedDurationBracket = "all";
+        selectedBalanceBracket = "all";
+        selectedTimingScope = "all";
+        sortBy = "date_desc";
+        filterMinDays = null;
+        filterMaxDays = null;
         currentPage = 1;
         await LoadDataAsync();
     }
@@ -1382,7 +2480,11 @@
         {
             pageSize = newSize;
             currentPage = 1;
-            await LoadDataAsync();
+            leaves = allFilteredLeaves
+                .Skip((currentPage - 1) * pageSize)
+                .Take(pageSize)
+                .ToList();
+            await InvokeAsync(StateHasChanged);
         }
     }
 
@@ -1390,7 +2492,286 @@
     {
         if (newPage < 1 || newPage > totalPages) return;
         currentPage = newPage;
-        await LoadDataAsync();
+        leaves = allFilteredLeaves
+            .Skip((currentPage - 1) * pageSize)
+            .Take(pageSize)
+            .ToList();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    // ---------- Export Excel (.xlsx) & PDF Reports ----------
+    private async Task ExportLeavesExcelAsync()
+    {
+        if (isExporting) return;
+        isExporting = true;
+        try
+        {
+            using var workbook = new XLWorkbook();
+            workbook.RightToLeft = true;
+
+            // Sheet 1: Linked Employee Leave Days & Balances
+            var wsEmp = workbook.Worksheets.Add("تقرير أيام وأرصدة الموظفين");
+            wsEmp.RightToLeft = true;
+            wsEmp.Cell(1, 1).Value = $"تقرير ربط عدد أيام الإجازات وأرصدة الموظفين ({ActiveFiltersSummaryText})";
+            wsEmp.Range(1, 1, 1, 12).Merge().Style
+                .Font.SetBold(true).Font.SetFontSize(12)
+                .Fill.SetBackgroundColor(XLColor.FromHtml("#0f2942"))
+                .Font.SetFontColor(XLColor.White)
+                .Alignment.SetHorizontal(XLAlignmentHorizontalValues.Center);
+
+            string[] empHeaders = ["#", "الرقم الوظيفي", "اسم الموظف", "التشكيل الإداري", "العنوان الوظيفي", "عدد أوامر الإجازة", "مجموع أيام الإجازات", "أيام اعتيادية", "أيام مرضية", "أيام دراسية/أخرى", "أطول إجازة (يوم)", "الرصيد المتبقي المعتمد"];
+            for (int c = 0; c < empHeaders.Length; c++)
+            {
+                var cell = wsEmp.Cell(3, c + 1);
+                cell.Value = empHeaders[c];
+                cell.Style.Font.SetBold(true);
+                cell.Style.Fill.SetBackgroundColor(XLColor.FromHtml("#1e293b"));
+                cell.Style.Font.SetFontColor(XLColor.White);
+            }
+
+            int r = 4;
+            int idx = 1;
+            foreach (var emp in employeeDaysSummaries)
+            {
+                wsEmp.Cell(r, 1).Value = idx++;
+                wsEmp.Cell(r, 2).Value = emp.EmployeeID;
+                wsEmp.Cell(r, 3).Value = emp.EmployeeName;
+                wsEmp.Cell(r, 4).Value = emp.FormationName;
+                wsEmp.Cell(r, 5).Value = emp.JobTitleName;
+                wsEmp.Cell(r, 6).Value = emp.RequestsCount;
+                wsEmp.Cell(r, 7).Value = emp.TotalDaysConsumed;
+                wsEmp.Cell(r, 8).Value = emp.RegularDays;
+                wsEmp.Cell(r, 9).Value = emp.SickDays;
+                wsEmp.Cell(r, 10).Value = emp.OtherDays;
+                wsEmp.Cell(r, 11).Value = emp.MaxSingleLeaveDays;
+                wsEmp.Cell(r, 12).Value = emp.RemainingBalanceText;
+                r++;
+            }
+            wsEmp.Columns().AdjustToContents();
+
+            // Sheet 2: Detailed Leave Records
+            var wsRec = workbook.Worksheets.Add("سجل أوامر الإجازات التفصيلي");
+            wsRec.RightToLeft = true;
+            wsRec.Cell(1, 1).Value = $"كشف أوامر وسجلات الإجازات التفصيلي — الإجمالي: {allFilteredLeaves.Count} إجازة ({filteredDaysSum} يوم)";
+            wsRec.Range(1, 1, 1, 11).Merge().Style
+                .Font.SetBold(true).Font.SetFontSize(12)
+                .Fill.SetBackgroundColor(XLColor.FromHtml("#0f2942"))
+                .Font.SetFontColor(XLColor.White)
+                .Alignment.SetHorizontal(XLAlignmentHorizontalValues.Center);
+
+            string[] recHeaders = ["#", "الرقم الوظيفي", "اسم الموظف", "التشكيل الإداري", "نوع الإجازة", "تاريخ البدء", "تاريخ الانتهاء", "عدد الأيام", "رقم الأمر الإداري", "تاريخ الأمر", "الحالة"];
+            for (int c = 0; c < recHeaders.Length; c++)
+            {
+                var cell = wsRec.Cell(3, c + 1);
+                cell.Value = recHeaders[c];
+                cell.Style.Font.SetBold(true);
+                cell.Style.Fill.SetBackgroundColor(XLColor.FromHtml("#1e293b"));
+                cell.Style.Font.SetFontColor(XLColor.White);
+            }
+
+            int r2 = 4;
+            int idx2 = 1;
+            foreach (var l in allFilteredLeaves)
+            {
+                wsRec.Cell(r2, 1).Value = idx2++;
+                wsRec.Cell(r2, 2).Value = l.Employee?.EmployeeID ?? "";
+                wsRec.Cell(r2, 3).Value = l.Employee?.Name ?? "";
+                wsRec.Cell(r2, 4).Value = l.Employee?.Formation?.Name ?? "";
+                wsRec.Cell(r2, 5).Value = l.LeaveType?.Name ?? "غير محدد";
+                wsRec.Cell(r2, 6).Value = D(l.StartDate);
+                wsRec.Cell(r2, 7).Value = D(l.EndDate);
+                wsRec.Cell(r2, 8).Value = l.DaysCount;
+                wsRec.Cell(r2, 9).Value = l.OrderNumber ?? "";
+                wsRec.Cell(r2, 10).Value = D(l.OrderDate);
+                wsRec.Cell(r2, 11).Value = l.Status;
+                r2++;
+            }
+            wsRec.Columns().AdjustToContents();
+
+            // Sheet 3: Leave Types & Duration Brackets Summary
+            var wsStat = workbook.Worksheets.Add("إحصائيات الأنواع والمدد");
+            wsStat.RightToLeft = true;
+            wsStat.Cell(1, 1).Value = "أولاً: إحصائيات الإجازات حسب النوع";
+            wsStat.Cell(1, 1).Style.Font.SetBold(true);
+
+            string[] tHeaders = ["نوع الإجازة", "عدد الطلبات", "مجموع الأيام", "متوسط المدة (يوم)", "عدد الموظفين", "النسبة من الأيام %"];
+            for (int c = 0; c < tHeaders.Length; c++)
+            {
+                wsStat.Cell(2, c + 1).Value = tHeaders[c];
+                wsStat.Cell(2, c + 1).Style.Font.SetBold(true);
+            }
+
+            int r3 = 3;
+            foreach (var ts in typeStatsBreakdown)
+            {
+                wsStat.Cell(r3, 1).Value = ts.TypeName;
+                wsStat.Cell(r3, 2).Value = ts.RequestsCount;
+                wsStat.Cell(r3, 3).Value = ts.TotalDays;
+                wsStat.Cell(r3, 4).Value = ts.AverageDays;
+                wsStat.Cell(r3, 5).Value = ts.DistinctEmployees;
+                wsStat.Cell(r3, 6).Value = ts.ShareOfDaysPercent;
+                r3++;
+            }
+
+            r3 += 2;
+            wsStat.Cell(r3, 1).Value = "ثانياً: توزيع الإجازات حسب فئات عدد الأيام";
+            wsStat.Cell(r3, 1).Style.Font.SetBold(true);
+            r3++;
+            string[] dHeaders = ["فئة المدة", "عدد الإجازات", "مجموع الأيام", "نسبة الطلبات %", "نسبة الأيام %"];
+            for (int c = 0; c < dHeaders.Length; c++)
+            {
+                wsStat.Cell(r3, c + 1).Value = dHeaders[c];
+                wsStat.Cell(r3, c + 1).Style.Font.SetBold(true);
+            }
+            r3++;
+            foreach (var db in ComputeDurationBrackets())
+            {
+                wsStat.Cell(r3, 1).Value = db.BracketLabel;
+                wsStat.Cell(r3, 2).Value = db.RequestsCount;
+                wsStat.Cell(r3, 3).Value = db.TotalDays;
+                wsStat.Cell(r3, 4).Value = db.ShareOfRequestsPercent;
+                wsStat.Cell(r3, 5).Value = db.ShareOfDaysPercent;
+                r3++;
+            }
+            wsStat.Columns().AdjustToContents();
+
+            using var ms = new MemoryStream();
+            workbook.SaveAs(ms);
+            var base64 = Convert.ToBase64String(ms.ToArray());
+            var filename = $"تقرير_الإجازات_وعدد_الأيام_والأرصدة_{DateTime.Now:yyyyMMdd_HHmm}.xlsx";
+
+            await JSRuntime.InvokeVoidAsync("downloadBase64File", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", base64, filename);
+            ShowToast("تم تصدير تقرير الإكسل الشامل للإجازات بنجاح.", true);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Failed exporting leaves Excel");
+            ShowToast($"تعذّر تصدير ملف الإكسل: {ex.Message}", false);
+        }
+        finally
+        {
+            isExporting = false;
+        }
+    }
+
+    private async Task ExportLeavesPdfAsync()
+    {
+        if (isExporting) return;
+        isExporting = true;
+        try
+        {
+            byte[]? logoBytes = null;
+            var logoPath = Path.Combine(WebHostEnv.WebRootPath ?? "", "images", "cbi-logo.png");
+            if (File.Exists(logoPath))
+            {
+                logoBytes = await File.ReadAllBytesAsync(logoPath);
+            }
+
+            string FormatBucket(DateOnly d) => chartGrouping switch
+            {
+                "yearly" => d.Year.ToString(CultureInfo.InvariantCulture),
+                "daily" => d.ToString("yyyy/MM/dd", CultureInfo.InvariantCulture),
+                _ => d.ToString("yyyy/MM", CultureInfo.InvariantCulture)
+            };
+
+            var timeBuckets = allFilteredLeaves
+                .GroupBy(l => FormatBucket(l.StartDate))
+                .OrderByDescending(g => g.Key)
+                .Select(g =>
+                {
+                    int reg = g.Where(x => (x.LeaveType?.Name ?? "").Contains("اعتياد")).Sum(x => x.DaysCount);
+                    int sick = g.Where(x => (x.LeaveType?.Name ?? "").Contains("مرض")).Sum(x => x.DaysCount);
+                    int tot = g.Sum(x => x.DaysCount);
+                    return new LeaveTimeBucketRow
+                    {
+                        PeriodLabel = g.Key,
+                        RequestsCount = g.Count(),
+                        TotalDays = tot,
+                        RegularDays = reg,
+                        SickDays = sick,
+                        StudyAndOtherDays = Math.Max(0, tot - reg - sick)
+                    };
+                })
+                .ToList();
+
+            var formationStats = allFilteredLeaves
+                .GroupBy(l => l.Employee?.Formation?.Name ?? "غير محدد")
+                .Select(g =>
+                {
+                    int empCnt = g.Select(x => x.EmployeeId).Distinct().Count();
+                    int totDays = g.Sum(x => x.DaysCount);
+                    return new LeaveFormationStatRow
+                    {
+                        FormationName = g.Key,
+                        EmployeesCount = empCnt,
+                        RequestsCount = g.Count(),
+                        TotalDays = totDays,
+                        AverageDaysPerEmployee = empCnt > 0 ? Math.Round((double)totDays / empCnt, 1) : 0,
+                        CurrentlyOnLeave = g.Where(x => x.StartDate <= today && x.EndDate >= today).Select(x => x.EmployeeId).Distinct().Count()
+                    };
+                })
+                .OrderByDescending(f => f.TotalDays)
+                .ToList();
+
+            var pdfModel = new HrLeavesReportPdfModel
+            {
+                ActiveFiltersSummary = ActiveFiltersSummaryText,
+                TimeGroupingLabel = ChartGroupingTitle,
+                LogoBytes = logoBytes,
+                TotalFilteredRecords = totalFilteredCount,
+                TotalFilteredDays = filteredDaysSum,
+                AverageDaysPerLeave = filteredAverageDays,
+                DistinctEmployeesCount = filteredDistinctEmployeesCount,
+                CurrentlyOnLeaveCount = currentlyOnLeaveCount,
+                ReturningSoonCount = returningWithin3DaysCount,
+                ExtendedLeavesCount = extendedLeavesCount,
+                TopLeaveTypeName = topLeaveTypeName,
+                TopLeaveTypeDays = topLeaveTypeDays,
+                TypeStats = typeStatsBreakdown.Select(t => new LeaveTypeStatRow
+                {
+                    TypeName = t.TypeName,
+                    RequestsCount = t.RequestsCount,
+                    TotalDays = t.TotalDays,
+                    AverageDays = t.AverageDays,
+                    ShareOfDaysPercent = t.ShareOfDaysPercent,
+                    DistinctEmployees = t.DistinctEmployees
+                }).ToList(),
+                DurationStats = ComputeDurationBrackets(),
+                TimeSeriesStats = timeBuckets,
+                FormationStats = formationStats,
+                EmployeeSummaryRows = employeeDaysSummaries,
+                DetailedRecords = allFilteredLeaves.Take(300).Select(l => new LeaveRecordPdfRow
+                {
+                    EmployeeID = l.Employee?.EmployeeID ?? "",
+                    EmployeeName = l.Employee?.Name ?? "",
+                    FormationName = l.Employee?.Formation?.Name ?? "—",
+                    LeaveTypeName = l.LeaveType?.Name ?? "غير محدد",
+                    StartDateText = D(l.StartDate),
+                    EndDateText = D(l.EndDate),
+                    DaysCount = l.DaysCount,
+                    OrderNumber = l.OrderNumber ?? "—",
+                    OrderDateText = D(l.OrderDate),
+                    Status = l.Status
+                }).ToList()
+            };
+
+            var doc = new HrLeavesReportPdfDocument(pdfModel);
+            var pdfBytes = doc.GeneratePdf();
+            var base64 = Convert.ToBase64String(pdfBytes);
+            var filename = $"تقرير_إحصائيات_وأيام_الإجازات_{DateTime.Now:yyyyMMdd_HHmm}.pdf";
+
+            await JSRuntime.InvokeVoidAsync("downloadBase64File", "application/pdf", base64, filename);
+            ShowToast("تم استخراج تقرير الإجازات الشامل (PDF) بنجاح.", true);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Failed generating Leaves PDF report");
+            ShowToast($"تعذّر إنشاء تقرير PDF: {ex.Message}", false);
+        }
+        finally
+        {
+            isExporting = false;
+        }
     }
 
     // ---------- Quick Employee Lookup ----------
@@ -1864,5 +3245,30 @@
         public string TypeName { get; set; } = string.Empty;
         public int TotalDays { get; set; }
         public int Count { get; set; }
+    }
+
+    private sealed class LeaveTypeCardItem
+    {
+        public int? LeaveTypeId { get; set; }
+        public string TypeName { get; set; } = string.Empty;
+        public int RequestsCount { get; set; }
+        public int TotalDays { get; set; }
+        public double AverageDays { get; set; }
+        public double ShareOfDaysPercent { get; set; }
+        public int DistinctEmployees { get; set; }
+    }
+
+    private sealed class FormationLeaveMatrixRow
+    {
+        public int? FormationId { get; set; }
+        public string FormationName { get; set; } = string.Empty;
+        public int EmployeesCount { get; set; }
+        public int RequestsCount { get; set; }
+        public int TotalDays { get; set; }
+        public int RegularDays { get; set; }
+        public int SickDays { get; set; }
+        public int OtherDays { get; set; }
+        public double AverageDaysPerEmployee { get; set; }
+        public int CurrentlyOnLeave { get; set; }
     }
 }
