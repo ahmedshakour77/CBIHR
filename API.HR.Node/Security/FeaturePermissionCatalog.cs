@@ -62,6 +62,11 @@ public static class FeaturePermissionCatalog
                 new PermissionDefinition(Permissions.EmployeesEdit, "تعديل الموظفين", "إضافة وتعديل وأرشفة بيانات ومستمسكات وسجلات الموظفين", true)),
 
             new FeatureDefinition(
+                "gallery", "معرض الصور وتوثيق الكوادر", "camera", "شؤون الموظفين",
+                new PermissionDefinition(Permissions.GalleryView, "رؤية معرض الصور", "تصفح جدار الصور وتوثيق الموظفين", false),
+                new PermissionDefinition(Permissions.GalleryEdit, "تعديل معرض الصور", "رفع وتحديث واستبدال وحذف الصور الشخصية للموظفين", true)),
+
+            new FeatureDefinition(
                 "leaves", "الإجازات والأرصدة", "calendar-days", "شؤون الموظفين",
                 new PermissionDefinition(Permissions.LeavesView, "رؤية الإجازات", "استعراض سجلات وأرصدة وإحصائيات إجازات الموظفين", false),
                 new PermissionDefinition(Permissions.LeavesEdit, "تعديل الإجازات", "تسجيل وتعديل وحذف واستيراد إجازات الموظفين", true)),
@@ -88,11 +93,6 @@ public static class FeaturePermissionCatalog
                 "employee-contacts", "وسائل التواصل والاتصال", "phone", "بيانات مكمّلة",
                 new PermissionDefinition(Permissions.ContactsView, "رؤية وسائل التواصل", "استعراض أرقام الهواتف والبريد وحسابات التواصل للموظفين", false),
                 new PermissionDefinition(Permissions.ContactsEdit, "تعديل وسائل التواصل", "تحديث وإضافة وسائل الاتصال وحسابات البريد للموظفين", true)),
-
-            new FeatureDefinition(
-                "gallery", "معرض الصور وتوثيق الكوادر", "camera", "بيانات مكمّلة",
-                new PermissionDefinition(Permissions.GalleryView, "رؤية معرض الصور", "تصفح جدار الصور وتوثيق الموظفين", false),
-                new PermissionDefinition(Permissions.GalleryEdit, "تعديل معرض الصور", "رفع وتحديث واستبدال وحذف الصور الشخصية للموظفين", true)),
 
             new FeatureDefinition(
                 "vehicles", "مركبات ومتعلقات الموظفين", "truck", "بيانات مكمّلة",
@@ -122,6 +122,11 @@ public static class FeaturePermissionCatalog
 
         new MenuGroupDefinition("structure", "الهيكل والرواتب", "rectangle-stack",
         [
+            new FeatureDefinition(
+                "senior-grades", "الدرجات الخاصة والعليا", "sparkles", "الهيكل والرواتب",
+                new PermissionDefinition(Permissions.SeniorGradesView, "رؤية الدرجات الخاصة والعليا", "استعراض وتحليل وتصدير سجلات شاغلي الدرجات العليا (أ، ب) والخاصة (أ، ب)", false),
+                new PermissionDefinition(Permissions.SeniorGradesEdit, "إدارة الدرجات الخاصة والعليا", "إدارة وتصدير تقارير شاغلي الدرجات الخاصة والعليا", true)),
+
             new FeatureDefinition(
                 "org-hierarchy", "الهيكلية الإدارية والتشكيلات", "rectangle-stack", "الهيكل والرواتب",
                 new PermissionDefinition(Permissions.OrgHierarchyView, "رؤية الهيكلية الإدارية", "استعراض مخطط التشكيلات الإدارية والتبعية التنظيمية", false),
@@ -268,6 +273,7 @@ public static class FeaturePermissionCatalog
             ["Supervisor"] =
             [
                 Permissions.DashboardView,
+                Permissions.SeniorGradesView,
                 Permissions.EmployeesView,
                 Permissions.EmployeesEdit,
                 Permissions.LeavesView,
@@ -294,6 +300,7 @@ public static class FeaturePermissionCatalog
                 Permissions.DashboardView,
                 Permissions.FormationDashboardView,
                 Permissions.FormationDashboardEdit,
+                Permissions.SeniorGradesView,
                 Permissions.EmployeesView,
                 Permissions.LeavesView,
                 Permissions.WorkflowsView,

@@ -266,7 +266,7 @@
             <div class="home-brief-panel">
                 <h3 class="home-panel-title">@L("التقاعد خلال عشر سنوات", "خانەنشینی لە دە ساڵی داهاتوودا")</h3>
                 <p class="home-panel-note">@ForecastSentence</p>
-                <VizForecast Years="s.Forecast" BaseTotal="s.Total" Compact="true" OnYear="OpenRetirementYear" />
+                <VizForecast Years="s.Forecast" BaseTotal="s.Total" Compact="true" OnYear="OpenRetirementYear" OnPosition="OpenRetiringPosition" />
             </div>
 
             <div class="home-brief-panel">
@@ -492,10 +492,76 @@
             </header>
             <div class="home-sheet">
                 <article class="home-panel is-span-12">
-                    <h3 class="home-panel-title">@L("المتقاعدون المتوقعون سنوياً", "خانەنشینە چاوەڕوانکراوەکان بە ساڵ")</h3>
-                    <p class="home-panel-note">@ForecastSentence @L("اضغط سنة لعرض أسمائها.", "کلیک لە ساڵێک بکە بۆ بینینی ناوەکان.")</p>
-                    <VizForecast Years="s.Forecast" BaseTotal="s.Total" OnYear="OpenRetirementYear" />
+                    <h3 class="home-panel-title">@L("المتقاعدون المتوقعون سنوياً (بتفصيل المناصب القيادية والإدارية)", "خانەنشینە چاوەڕوانکراوەکان بە ساڵ (بە وردەکاری پۆستەکان)")</h3>
+                    <p class="home-panel-note">@ForecastSentence @L("اضغط أي سنة أو نوع منصب لعرض الأسماء.", "کلیک لە ساڵێک یان جۆری پۆستێک بکە بۆ بینینی ناوەکان.")</p>
+                    <VizForecast Years="s.Forecast" BaseTotal="s.Total" OnYear="OpenRetirementYear" OnPosition="OpenRetiringPosition" />
                 </article>
+
+                @if (s.ForecastByPosition.Count > 0)
+                {
+                    var totalRetiringLeaders = s.ForecastByPosition.Sum(p => p.Count);
+                    <article class="home-panel is-span-12">
+                        <h3 class="home-panel-title">@L("المناصب القيادية والإدارية المتقاعدة خلال عشر سنوات (حسب نوع المنصب)", "پۆستە کارگێڕی و سەرکردایەتییە خانەنشینبووەکان لە دە ساڵدا (بەپێی جۆری پۆست)")</h3>
+                        <p class="home-panel-note">
+                            @L($"يبلغ {totalRetiringLeaders:N0} من شاغلي المناصب سن التقاعد خلال السنوات العشر القادمة موزّعين على {s.ForecastByPosition.Count:N0} نوع منصب. اضغط على اسم المنصب أو رقم أي سنة لعرض القائمة التفصيلية.",
+                                $"{totalRetiringLeaders:N0} لە خاوەن پۆستەکان لە دە ساڵی داهاتوودا دەگەنە تەمەنی خانەنشینی بەسەر {s.ForecastByPosition.Count:N0} جۆری پۆستدا. کلیک لە ناوی پۆست یان ژمارەی ساڵ بکە بۆ بینینی لیستەکە.")
+                        </p>
+                        <div class="hr-tablewrap">
+                            <table class="hr-table hr-table-tight home-forecast-table">
+                                <thead>
+                                    <tr>
+                                        <th scope="col">@L("نوع المنصب", "جۆری پۆست")</th>
+                                        <th scope="col" class="hr-num">@L("الإجمالي (10 سنوات)", "کۆی گشتی (١٠ ساڵ)")</th>
+                                        @foreach (var fy in s.Forecast)
+                                        {
+                                            <th scope="col" class="hr-num">@fy.Year</th>
+                                        }
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @for (var pi = 0; pi < s.ForecastByPosition.Count; pi++)
+                                    {
+                                        var pos = s.ForecastByPosition[pi];
+                                        var swatchClass = Viz.Series(pi < 5 ? pi : 6);
+                                        <tr @key="pos.Name">
+                                            <th scope="row">
+                                                <button type="button" class="hr-link" style="display:inline-flex;align-items:center;gap:var(--s-2);text-align:start;"
+                                                        @onclick="() => OpenRetiringPosition(pos.Name)">
+                                                    <span class="hr-viz-swatch @swatchClass" aria-hidden="true"></span>
+                                                    <span>@pos.Name</span>
+                                                </button>
+                                            </th>
+                                            <td data-label="@L("الإجمالي", "کۆی گشتی")" class="hr-num">
+                                                <button type="button" class="hr-link hr-num" style="font-weight:700;"
+                                                        @onclick="() => OpenRetiringPosition(pos.Name)">
+                                                    @pos.Count.ToString("N0")
+                                                </button>
+                                            </td>
+                                            @foreach (var fy in s.Forecast)
+                                            {
+                                                var yrCount = fy.Positions.FirstOrDefault(x => x.Name == pos.Name)?.Count ?? 0;
+                                                <td data-label="@fy.Year.ToString()" class="hr-num">
+                                                    @if (yrCount > 0)
+                                                    {
+                                                        <button type="button" class="hr-link hr-num"
+                                                                @onclick="() => OpenRetiringPositionInYear(pos.Name, fy.Year)">
+                                                            @yrCount.ToString("N0")
+                                                        </button>
+                                                    }
+                                                    else
+                                                    {
+                                                        <span class="hr-meta">—</span>
+                                                    }
+                                                </td>
+                                            }
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </article>
+                }
+
                 <article class="home-panel is-span-12">
                     <h3 class="home-panel-title">@L("السنوات بالتفصيل", "ساڵەکان بە وردی")</h3>
                     <div class="hr-tablewrap">
@@ -504,7 +570,7 @@
                                 <tr>
                                     <th scope="col">@L("السنة", "ساڵ")</th>
                                     <th scope="col">@L("متقاعدون", "خانەنشین")</th>
-                                    <th scope="col">@L("شاغلو مناصب", "خاوەن پۆست")</th>
+                                    <th scope="col">@L("شاغلو مناصب (حسب النوع)", "خاوەن پۆست (بەپێی جۆر)")</th>
                                     <th scope="col">@L("المتبقي", "ماوە")</th>
                                     <th scope="col">@L("الأكثر تأثراً", "زۆرترین کاریگەری")</th>
                                 </tr>
@@ -515,7 +581,24 @@
                                     <tr @key="y.Year">
                                         <th scope="row" class="hr-num">@y.Year</th>
                                         <td data-label="@L("متقاعدون", "خانەنشین")"><button type="button" class="hr-link hr-num" @onclick="() => OpenRetirementYear(y.Year)" disabled="@(y.Retirees == 0)">@y.Retirees.ToString("N0")</button></td>
-                                        <td data-label="@L("شاغلو مناصب", "خاوەن پۆست")" class="hr-num">@y.Supervisory.ToString("N0")</td>
+                                        <td data-label="@L("شاغلو مناصب", "خاوەن پۆست")">
+                                            @if (y.Supervisory == 0)
+                                            {
+                                                <span class="hr-num hr-meta">0</span>
+                                            }
+                                            else
+                                            {
+                                                <div style="display:flex;flex-wrap:wrap;align-items:center;gap:.35rem .5rem;">
+                                                    <button type="button" class="hr-link hr-num" style="font-weight:700;"
+                                                            @onclick="() => OpenRetiringPositionInYear(null, y.Year)">
+                                                        @y.Supervisory.ToString("N0")
+                                                    </button>
+                                                    <span class="hr-meta" style="font-size:var(--fs-caption);">
+                                                        (@string.Join(" · ", y.Positions.Select(p => $"{p.Name}: {p.Count:N0}")))
+                                                    </span>
+                                                </div>
+                                            }
+                                        </td>
                                         <td data-label="@L("المتبقي", "ماوە")" class="hr-num">@y.Projected.ToString("N0")</td>
                                         <td data-label="@L("الأكثر تأثراً", "زۆرترین کاریگەری")"><span class="hr-truncate home-forecast-formation" title="@y.TopFormation">@y.TopFormation</span></td>
                                     </tr>
@@ -1205,10 +1288,54 @@
         var title = first
             ? L($"يبلغون سن التقاعد في {year} أو تجاوزوه", $"لە {year} دەگەنە تەمەنی خانەنشینی یان تێیان پەڕاندووە")
             : L($"يبلغون سن التقاعد في {year}", $"لە {year} دەگەنە تەمەنی خانەنشینی");
-        ShowDrill($"retire-{year}", title, "clock", L("تاريخ بلوغ السن", "ڕێکەوتی گەیشتن بە تەمەن"),
+        ShowDrill($"retire-{year}", title, "clock", L("المنصب وتاريخ بلوغ السن", "پۆست و ڕێکەوتی گەیشتن بە تەمەن"),
             stats.Rows.Where(r => r.BirthDate is { } b && (first ? b.AddYears(WorkforceStats.RetirementAge).Year <= year : b.AddYears(WorkforceStats.RetirementAge).Year == year))
+                .OrderByDescending(r => r.Position is not null)
+                .ThenBy(r => r.BirthDate)
+                .Select(r => Row(
+                    r,
+                    r.Position is null
+                        ? Date(r.BirthDate!.Value.AddYears(WorkforceStats.RetirementAge))
+                        : $"{r.Position} · {Date(r.BirthDate!.Value.AddYears(WorkforceStats.RetirementAge))}",
+                    r.Position is null ? "hr-badge-warn" : "hr-badge-danger")));
+    }
+
+    private void OpenRetiringPosition(string position)
+    {
+        if (stats is null || string.IsNullOrWhiteSpace(position)) return;
+        var lastYear = Today.Year + 9;
+        var title = L($"شاغلو منصب ({position}) المتقاعدون خلال 10 سنوات", $"خاوەن پۆستی ({position}) کە لە ١٠ ساڵدا خانەنشین دەبن");
+        ShowDrill($"retire-pos-{position}", title, "briefcase", L("تاريخ بلوغ سن التقاعد", "ڕێکەوتی خانەنشینی"),
+            stats.Rows.Where(r => r.Position == position && r.BirthDate is { } b && b.AddYears(WorkforceStats.RetirementAge).Year <= lastYear)
                 .OrderBy(r => r.BirthDate)
-                .Select(r => Row(r, Date(r.BirthDate!.Value.AddYears(WorkforceStats.RetirementAge)), r.Position is null ? "hr-badge-warn" : "hr-badge-danger")));
+                .Select(r => Row(r, Date(r.BirthDate!.Value.AddYears(WorkforceStats.RetirementAge)), "hr-badge-danger")));
+    }
+
+    private void OpenRetiringPositionInYear(string? position, int year)
+    {
+        if (stats is null) return;
+        var first = year == Today.Year;
+        var title = position is null
+            ? (first
+                ? L($"شاغلو المناصب المتقاعدون في {year} أو تجاوزوا السن", $"خاوەن پۆستە خانەنشینبووەکان لە {year} یان تێیان پەڕاندووە")
+                : L($"شاغلو المناصب المتقاعدون في {year}", $"خاوەن پۆستە خانەنشینبووەکان لە {year}"))
+            : (first
+                ? L($"منصب ({position}) — المتقاعدون في {year} أو تجاوزوا السن", $"پۆستی ({position}) — خانەنشینبووەکان لە {year}")
+                : L($"منصب ({position}) — المتقاعدون في {year}", $"پۆستی ({position}) — خانەنشینبووەکان لە {year}"));
+
+        ShowDrill($"retire-pos-{position ?? "all"}-{year}", title, "briefcase",
+            position is null ? L("المنصب وتاريخ بلوغ السن", "پۆست و ڕێکەوتی خانەنشینی") : L("تاريخ بلوغ سن التقاعد", "ڕێکەوتی خانەنشینی"),
+            stats.Rows.Where(r => r.Position is not null
+                                  && (position is null || r.Position == position)
+                                  && r.BirthDate is { } b
+                                  && (first ? b.AddYears(WorkforceStats.RetirementAge).Year <= year : b.AddYears(WorkforceStats.RetirementAge).Year == year))
+                .OrderBy(r => r.BirthDate)
+                .Select(r => Row(
+                    r,
+                    position is null
+                        ? $"{r.Position} · {Date(r.BirthDate!.Value.AddYears(WorkforceStats.RetirementAge))}"
+                        : Date(r.BirthDate!.Value.AddYears(WorkforceStats.RetirementAge)),
+                    "hr-badge-danger")));
     }
 
     private void OpenGradeStage((string Grade, int Stage) cell)

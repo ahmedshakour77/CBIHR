@@ -47,6 +47,12 @@ public sealed record NavEntry(
                     || user.HasPermission(Permissions.FormationDashboardView);
             }
 
+            if (Href == "senior-grades")
+            {
+                return user.HasPermission(Permissions.SeniorGradesView)
+                    || user.IsInRole("HRManager");
+            }
+
             return user.HasPermission(ViewPermission);
         }
 
@@ -165,6 +171,12 @@ public static class NavCatalog
             ViewPermission: Permissions.EmployeesView,
             EditPermission: Permissions.EmployeesEdit),
 
+        new NavEntry("gallery", "معرض الصور", "camera", "جدار الصور ومتابعة التوثيق",
+            LabelKu: "پێشانگای وێنەکان", HintKu: "دیواری وێنەکان و بەدواداچوونی بەڵگەنامەکردن",
+            Roles: new[] { "Admin", "HRManager" },
+            ViewPermission: Permissions.GalleryView,
+            EditPermission: Permissions.GalleryEdit),
+
         new NavEntry("leaves", "الإجازات", "calendar-days", "سجل إجازات الموظفين، الأرصدة، والإحصائيات",
             LabelKu: "مۆڵەتەکان", HintKu: "تۆماری مۆڵەتی کارمەندان، باڵانس و ئامارەکان",
             Roles: new[] { "Admin", "HRManager", "FormationManager", "Supervisor" },
@@ -198,12 +210,6 @@ public static class NavCatalog
             ViewPermission: Permissions.ContactsView,
             EditPermission: Permissions.ContactsEdit),
 
-        new NavEntry("gallery", "معرض الصور", "camera", "جدار الصور ومتابعة التوثيق",
-            LabelKu: "پێشانگای وێنەکان", HintKu: "دیواری وێنەکان و بەدواداچوونی بەڵگەنامەکردن",
-            Roles: new[] { "Admin", "HRManager" },
-            ViewPermission: Permissions.GalleryView,
-            EditPermission: Permissions.GalleryEdit),
-
         new NavEntry("vehicles", "مركبات ومتعلقات الموظفين", "truck", "سجل سيارات الموظفين، أرقام اللوحات، وتخويلات الدخول للمقرات والمباني",
             LabelKu: "ئۆتۆمبێلی کارمەندان", HintKu: "تۆماری ئۆتۆمبێلی کارمەندان، ژمارەی تابلۆ و ڕێپێدانی چوونەژوورەوە",
             Roles: new[] { "Admin", "HRManager", "FormationManager", "Supervisor" },
@@ -225,6 +231,12 @@ public static class NavCatalog
 
     public static readonly NavGroup Structure = new("الهيكل والرواتب", new[]
     {
+        new NavEntry("senior-grades", "الدرجات الخاصة والعليا", "sparkles", "سجل وإحصائيات شاغلي الدرجات العليا (أ، ب) والخاصة (أ، ب) وتوزيعهم على المناصب والتشكيلات",
+            LabelKu: "پلە تایبەت و باڵاکان", HintKu: "تۆمار و ئامارەکانی هەڵگرانی پلەی باڵا (أ، ب) و تایبەت (أ، ب)",
+            Roles: new[] { "Admin", "HRManager", "FormationManager", "Supervisor" },
+            ViewPermission: Permissions.SeniorGradesView,
+            EditPermission: Permissions.SeniorGradesEdit),
+
         new NavEntry("org-hierarchy", "الهيكلية الإدارية", "rectangle-stack", "مخطط التشكيلات ومسارات التبعية لرأس الهرم",
             LabelKu: "پێکهاتەی کارگێڕی", HintKu: "هێڵکاریی پێکهاتە و بەستراوەیی تا لووتکە",
             Roles: new[] { "Admin", "HRManager", "FormationManager" },

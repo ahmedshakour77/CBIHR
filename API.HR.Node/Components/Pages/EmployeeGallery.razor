@@ -228,6 +228,7 @@
     private List<EmployeeResponse> filteredEmployees = [];
     private List<Formation> formationsList = [];
     private string selectedFormation = string.Empty;
+    private bool defaultFormationInitialized;
 
     // Tiles whose thumbnail request failed fall back to initials.
     private readonly HashSet<string> failedThumbnails = new();
@@ -276,15 +277,21 @@
                 .OrderBy(f => f.Name)
                 .ToListAsync();
 
-            // Set default initial formation filter to "المحافظية" if present
-            var defaultForm = formationsList.FirstOrDefault(f => f.Name.Contains("المحافظية"));
-            if (defaultForm != null)
+            // Set default initial formation filter to "مديرية الموارد البشرية" (instead of "المحافظية")
+            if (!defaultFormationInitialized)
             {
-                selectedFormation = defaultForm.Name;
-            }
-            else if (formationsList.Count > 0)
-            {
-                selectedFormation = formationsList[0].Name;
+                var defaultForm = formationsList.FirstOrDefault(f => f.Name.Equals("مديرية الموارد البشرية", StringComparison.OrdinalIgnoreCase))
+                               ?? formationsList.FirstOrDefault(f => f.Name.Contains("مديرية الموارد البشرية", StringComparison.OrdinalIgnoreCase))
+                               ?? formationsList.FirstOrDefault(f => f.Name.Contains("الموارد البشرية", StringComparison.OrdinalIgnoreCase));
+                if (defaultForm != null)
+                {
+                    selectedFormation = defaultForm.Name;
+                }
+                else if (formationsList.Count > 0)
+                {
+                    selectedFormation = formationsList[0].Name;
+                }
+                defaultFormationInitialized = true;
             }
 
             // Fetch up to 500 employees max per user request

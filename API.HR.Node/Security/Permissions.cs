@@ -65,6 +65,9 @@ public static class Permissions
     // ==========================================
     // 4. الهيكل والرواتب (Structure)
     // ==========================================
+    public const string SeniorGradesView = "SeniorGrades.View";
+    public const string SeniorGradesEdit = "SeniorGrades.Edit";
+
     public const string OrgHierarchyView = "OrgHierarchy.View";
     public const string OrgHierarchyEdit = "OrgHierarchy.Edit";
 

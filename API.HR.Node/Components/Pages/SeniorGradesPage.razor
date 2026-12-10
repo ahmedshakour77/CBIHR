@@ -1,0 +1,947 @@
+@page "/senior-grades"
+@rendermode InteractiveServer
+@using API.HR.Node.Data
+@using API.HR.Node.Security
+@using API.HR.Node.Services.Dashboard
+@using API.HR.Node.Services.OrganizationalHierarchy
+@using API.HR.Node.Services.ProfilePhotos
+@using ClosedXML.Excel
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.EntityFrameworkCore
+@attribute [Authorize]
+
+@inject IServiceScopeFactory ScopeFactory
+@inject AuthenticationStateProvider AuthStateProvider
+@inject IFormationKpiService FormationKpiService
+@inject NavigationManager NavigationManager
+@inject IJSRuntime JSRuntime
+@inject API.HR.Node.Services.DesignSystem.IToastService Toast
+@inject API.HR.Node.Services.Localization.ILanguageService Lang
+@inject ILogger<SeniorGradesPage> Logger
+@implements IDisposable
+
+<PageTitle>@L("الدرجات الخاصة والعليا | الموظف ٣٦٠°", "پلە تایبەت و باڵاکان | الموظف ٣٦٠°")</PageTitle>
+
+<div class="sg">
+    <header class="sg-head">
+        <div class="sg-head-titles">
+            <h1 class="hr-h1 hr-balance">@L("الدرجات الخاصة والعليا", "پلە تایبەت و باڵاکان")</h1>
+            <p class="sg-head-meta">
+                @L("سجل وإحصائيات شاغلي الدرجات العليا (أ، ب) والخاصة (أ، ب)، وتوزيعهم على المناصب والتشكيلات الإدارية وأفق التقاعد.",
+                   "تۆمار و ئامارەکانی هەڵگرانی پلەی باڵا (أ، ب) و تایبەت (أ، ب)، و دابەشبوونیان بەسەر پۆست و پێکهاتە کارگێڕییەکان.")
+            </p>
+            @if (scopeLocked && !string.IsNullOrWhiteSpace(lockedFormationName))
+            {
+                <p class="sg-head-lock">
+                    <Icon Name="lock-closed" Size="xs" />
+                    <span>@L($"النطاق محصور بتشكيل ({lockedFormationName}) وفق صلاحيات حسابك.", $"چوارچێوەکە سنووردارە بە پێکهاتەی ({lockedFormationName}).")</span>
+                </p>
+            }
+        </div>
+
+        <div class="sg-head-actions">
+            <button type="button" class="hr-btn hr-btn-primary" @onclick="ExportExcelAsync" disabled="@(isLoading || isExporting || FilteredRows.Count == 0)">
+                <Icon Name="arrow-down-tray" Size="sm" />
+                <span>@(isExporting ? L("جارٍ التصدير…", "هەناردە دەکرێت…") : L("تصدير Excel", "هەناردەی Excel"))</span>
+            </button>
+            <button type="button" class="hr-btn hr-btn-secondary" @onclick="LoadDataAsync" disabled="@isLoading">
+                <Icon Name="arrow-path" Size="sm" />
+                <span>@(isLoading ? L("جارٍ التحديث…", "نوێ دەکرێتەوە…") : L("تحديث", "نوێکردنەوە"))</span>
+            </button>
+        </div>
+    </header>
+
+    @if (isLoading)
+    {
+        <div class="sg-sheet" aria-hidden="true">
+            <div class="sg-panel is-span-4"><DsSkeleton Count="4" /></div>
+            <div class="sg-panel is-span-4"><DsSkeleton Count="4" /></div>
+            <div class="sg-panel is-span-4"><DsSkeleton Count="4" /></div>
+        </div>
+    }
+    else if (loadFailed)
+    {
+        <div class="hr-alert hr-alert-danger" role="alert">
+            <Icon Name="exclamation-triangle" Size="sm" />
+            <div>
+                <strong>@L("تعذّر تحميل بيانات الدرجات الخاصة والعليا.", "بارکردنی داتای پلە تایبەت و باڵاکان سەرنەکەوت.")</strong>
+                <button type="button" class="hr-btn hr-btn-secondary hr-btn-sm" style="margin-inline-start:var(--s-2);" @onclick="LoadDataAsync">@L("إعادة المحاولة", "دووبارە هەوڵبدەرەوە")</button>
+            </div>
+        </div>
+    }
+    else
+    {
+        @* ==================== GRADE TABS (العليا أ، العليا ب، الخاصة أ، الخاصة ب) ==================== *@
+        <div class="sg-tabs" role="tablist" aria-label="@L("تصفية حسب الدرجة الخاصة أو العليا", "پاڵاوتن بەپێی پلە")">
+            <button type="button" role="tab"
+                    class="sg-tab @(selectedGradeBucket is null ? "is-active" : null)"
+                    aria-selected="@(selectedGradeBucket is null ? "true" : "false")"
+                    @onclick="() => SelectGradeBucket(null)">
+                <span class="sg-tab-top">
+                    <span class="sg-tab-name">@L("كافة الدرجات الخاصة والعليا", "هەموو پلە تایبەت و باڵاکان")</span>
+                    <span class="sg-tab-pct hr-num">100%</span>
+                </span>
+                <span class="sg-tab-count hr-num">@allRows.Count.ToString("N0")</span>
+            </button>
+
+            @foreach (var bucket in GradeBuckets)
+            {
+                var count = allRows.Count(r => r.GradeBucket == bucket.Key);
+                var active = selectedGradeBucket == bucket.Key;
+                <button type="button" role="tab" @key="bucket.Key"
+                        class="sg-tab @(active ? "is-active" : null)"
+                        aria-selected="@(active ? "true" : "false")"
+                        @onclick="() => SelectGradeBucket(bucket.Key)">
+                    <span class="sg-tab-top">
+                        <span class="sg-tab-name">@bucket.Label</span>
+                        <span class="sg-tab-pct hr-num">@Pct(count, allRows.Count)</span>
+                    </span>
+                    <span class="sg-tab-count hr-num">@count.ToString("N0")</span>
+                </button>
+            }
+        </div>
+
+        @* ==================== ANALYTICAL SHEET ==================== *@
+        <section class="sg-sheet" aria-label="@L("توزيع ومؤشرات الدرجات الخاصة والعليا", "دابەشبوون و نیشاندەرەکان")">
+            <article class="sg-panel is-span-4">
+                <h2 class="sg-panel-title">@L("التوزيع حسب التشكيل الإداري", "دابەشبوون بەپێی پێکهاتەی کارگێڕی")</h2>
+                <p class="sg-panel-note">@L("اضغط أي تشكيل لحصر القائمة به.", "کلیک لە پێکهاتەیەک بکە بۆ پاڵاوتن.")</p>
+                <VizBars Items="FormationBreakdown"
+                         Selected="SelectedFormationSet"
+                         OnPick="ToggleFormationFilter"
+                         Label="@L("التشكيل الإداري", "پێکهاتەی کارگێڕی")"
+                         Limit="6" Dense="true" />
+            </article>
+
+            <article class="sg-panel is-span-4">
+                <h2 class="sg-panel-title">@L("التوزيع حسب المنصب القيادي والإداري", "دابەشبوون بەپێی پۆست")</h2>
+                <p class="sg-panel-note">@L("المناصب المشغولة ضمن هذه الدرجات.", "پۆستە پڕکراوەکان لەم پلانەدا.")</p>
+                <VizBars Items="PositionBreakdown"
+                         Selected="SelectedPositionSet"
+                         OnPick="TogglePositionFilter"
+                         Label="@L("المنصب", "پۆست")"
+                         Limit="6" Dense="true" />
+            </article>
+
+            <article class="sg-panel is-span-4">
+                <h2 class="sg-panel-title">@L("موجز النطاق الحالي", "پوختەی چوارچێوەی ئێستا")</h2>
+                <p class="sg-panel-note">@L($"محسوب على {FilteredRows.Count:N0} سجل مطابق.", $"لەسەر {FilteredRows.Count:N0} تۆمار هەژمارکراوە.")</p>
+                <dl class="sg-facts">
+                    <div>
+                        <dt>@L("شاغلو المناصب الإدارية", "خاوەن پۆستەکان")</dt>
+                        <dd class="hr-num">@FilteredRows.Count(r => r.HasPosition).ToString("N0") <span class="hr-meta" style="font-weight:400;">(@Pct(FilteredRows.Count(r => r.HasPosition), FilteredRows.Count))</span></dd>
+                    </div>
+                    <div>
+                        <dt>@L("حملة الشهادات العليا (ماجستير / دكتوراه)", "خاوەن بڕوانامەی باڵا")</dt>
+                        <dd class="hr-num">@FilteredRows.Count(r => r.IsPostgrad).ToString("N0") <span class="hr-meta" style="font-weight:400;">(@Pct(FilteredRows.Count(r => r.IsPostgrad), FilteredRows.Count))</span></dd>
+                    </div>
+                    <div>
+                        <dt>@L("متوسط العمر / سنوات الخدمة", "تێکڕای تەمەن / ساڵانی خزمەت")</dt>
+                        <dd class="hr-num">@AverageAgeText / @AverageServiceText</dd>
+                    </div>
+                    <div>
+                        <dt>@L("يبلغون التقاعد خلال 12 شهراً", "لە ١٢ مانگدا خانەنشین دەبن")</dt>
+                        <dd>
+                            <button type="button" class="hr-link hr-num" @onclick='() => SetRetirementFilter("12m")' disabled="@(Retiring12mCount == 0)">
+                                @Retiring12mCount.ToString("N0")
+                            </button>
+                        </dd>
+                    </div>
+                    <div>
+                        <dt>@L("يبلغون التقاعد خلال 3 سنوات", "لە ٣ ساڵدا خانەنشین دەبن")</dt>
+                        <dd>
+                            <button type="button" class="hr-link hr-num" @onclick='() => SetRetirementFilter("3y")' disabled="@(Retiring3yCount == 0)">
+                                @Retiring3yCount.ToString("N0")
+                            </button>
+                        </dd>
+                    </div>
+                    <div>
+                        <dt>@L("تجاوزوا السن القانوني (60+)", "تەمەنی یاساییان تێپەڕاندووە")</dt>
+                        <dd>
+                            <button type="button" class="hr-link hr-num" @onclick='() => SetRetirementFilter("past")' disabled="@(PastRetirementCount == 0)">
+                                @PastRetirementCount.ToString("N0")
+                            </button>
+                        </dd>
+                    </div>
+                </dl>
+            </article>
+        </section>
+
+        @* ==================== FILTER CONTROLS ==================== *@
+        <section class="sg-filters" aria-label="@L("البحث والتصفية", "گەڕان و پاڵاوتن")">
+            <div class="hr-field sg-filter-search" style="margin:0;">
+                <label class="hr-field-label" for="sg-search">@L("بحث بالاسم أو الرقم الوظيفي أو العنوان", "گەڕان بە ناو یان ژمارەی وەزیفی")</label>
+                <input id="sg-search" type="search" class="hr-input"
+                       @bind="searchTerm" @bind:event="oninput"
+                       placeholder="@L("مثال: مدير عام، رقم وظيفي، اسم الموظف…", "نموونە: بەڕێوەبەری گشتی، ناو…")" />
+            </div>
+
+            <div class="hr-field" style="margin:0;">
+                <label class="hr-field-label" for="sg-formation">@L("التشكيل الإداري", "پێکهاتەی کارگێڕی")</label>
+                <select id="sg-formation" class="hr-select" @bind="selectedFormation" disabled="@scopeLocked">
+                    <option value="">@L("كل التشكيلات", "هەموو پێکهاتەکان")</option>
+                    @foreach (var f in AvailableFormations)
+                    {
+                        <option value="@f">@f</option>
+                    }
+                </select>
+            </div>
+
+            <div class="hr-field" style="margin:0;">
+                <label class="hr-field-label" for="sg-position">@L("المنصب", "پۆست")</label>
+                <select id="sg-position" class="hr-select" @bind="selectedPosition">
+                    <option value="">@L("كل المناصب", "هەموو پۆستەکان")</option>
+                    @foreach (var p in AvailablePositions)
+                    {
+                        <option value="@p">@p</option>
+                    }
+                </select>
+            </div>
+
+            <div class="hr-field" style="margin:0;">
+                <label class="hr-field-label" for="sg-retirement">@L("أفق التقاعد", "ئاسۆی خانەنشینی")</label>
+                <select id="sg-retirement" class="hr-select" @bind="retirementFilter">
+                    <option value="">@L("جميع الأعمار", "هەموو تەمەنەکان")</option>
+                    <option value="past">@L("تجاوزوا السن القانوني (60+)", "تەمەنی ٦٠+ تێپەڕاندووە")</option>
+                    <option value="12m">@L("خلال 12 شهراً", "لە ١٢ مانگدا")</option>
+                    <option value="3y">@L("خلال 3 سنوات", "لە ٣ ساڵدا")</option>
+                    <option value="5y">@L("خلال 5 سنوات", "لە ٥ ساڵدا")</option>
+                </select>
+            </div>
+
+            @if (HasActiveFilters)
+            {
+                <div>
+                    <button type="button" class="hr-btn hr-btn-quiet" @onclick="ClearFilters">
+                        <Icon Name="x-mark" Size="xs" />
+                        <span>@L("مسح التصفيات", "سڕینەوەی پاڵاوتن")</span>
+                    </button>
+                </div>
+            }
+        </section>
+
+        @* ==================== ROSTER TABLE ==================== *@
+        <section class="sg-roster" aria-labelledby="sg-roster-heading">
+            <div class="sg-roster-head">
+                <h2 id="sg-roster-heading" class="sg-roster-title">
+                    @L("سجل شاغلي الدرجات الخاصة والعليا", "تۆماری هەڵگرانی پلە تایبەت و باڵاکان")
+                </h2>
+                <span class="hr-badge hr-badge-accent hr-num">
+                    @L($"{FilteredRows.Count:N0} من {allRows.Count:N0}", $"{FilteredRows.Count:N0} لە {allRows.Count:N0}")
+                </span>
+            </div>
+
+            @if (FilteredRows.Count == 0)
+            {
+                <div class="hr-empty" style="padding-block:var(--s-7);">
+                    <span class="hr-empty-art" aria-hidden="true"><Icon Name="sparkles" Size="lg" /></span>
+                    <h3 class="hr-h3">@L("لا توجد سجلات مطابقة", "هیچ تۆمارێکی گونجاو نییە")</h3>
+                    <p class="hr-sub hr-measure-sm">
+                        @(allRows.Count == 0
+                            ? L("لا يوجد حالياً موظفون غير مؤرشفين مسجّلون ضمن الدرجات العليا (أ، ب) أو الخاصة (أ، ب).",
+                                "لە ئێستادا هیچ فەرمانبەرێکی ئەرشیفنەکراو لەم پلانەدا تۆمار نەکراوە.")
+                            : L("جرّب تغيير الدرجة المختارة أو مسح التصفيات أعلاه.",
+                                "تکایە پاڵاوتنەکانی سەرەوە بگۆڕە یان بیانسڕەوە."))
+                    </p>
+                    @if (HasActiveFilters)
+                    {
+                        <button type="button" class="hr-btn hr-btn-secondary hr-btn-sm" @onclick="ClearFilters">@L("مسح كل التصفيات", "سڕینەوەی پاڵاوتنەکان")</button>
+                    }
+                </div>
+            }
+            else
+            {
+                <div class="hr-tablewrap">
+                    <table class="hr-table">
+                        <thead>
+                            <tr>
+                                <th scope="col" aria-sort="@AriaSort("name")">
+                                    <button type="button" class="sg-sort-btn" @onclick='() => SetSort("name")'>
+                                        <span>@L("الموظف", "فەرمانبەر")</span>
+                                    </button>
+                                </th>
+                                <th scope="col" aria-sort="@AriaSort("grade")">
+                                    <button type="button" class="sg-sort-btn" @onclick='() => SetSort("grade")'>
+                                        <span>@L("الدرجة والمرحلة", "پلە و قۆناغ")</span>
+                                    </button>
+                                </th>
+                                <th scope="col" aria-sort="@AriaSort("position")">
+                                    <button type="button" class="sg-sort-btn" @onclick='() => SetSort("position")'>
+                                        <span>@L("المنصب والعنوان الوظيفي", "پۆست و ناونیشان")</span>
+                                    </button>
+                                </th>
+                                <th scope="col" aria-sort="@AriaSort("formation")">
+                                    <button type="button" class="sg-sort-btn" @onclick='() => SetSort("formation")'>
+                                        <span>@L("التشكيل الإداري", "پێکهاتەی کارگێڕی")</span>
+                                    </button>
+                                </th>
+                                <th scope="col">@L("المؤهل العلمي", "بڕوانامە")</th>
+                                <th scope="col" aria-sort="@AriaSort("service")">
+                                    <button type="button" class="sg-sort-btn" @onclick='() => SetSort("service")'>
+                                        <span>@L("الخدمة", "خزمەت")</span>
+                                    </button>
+                                </th>
+                                <th scope="col" aria-sort="@AriaSort("retirement")">
+                                    <button type="button" class="sg-sort-btn" @onclick='() => SetSort("retirement")'>
+                                        <span>@L("العمر والتقاعد", "تەمەن و خانەنشینی")</span>
+                                    </button>
+                                </th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var r in SortedRows)
+                            {
+                                <tr @key="r.EmployeeId">
+                                    <td data-label="@L("الموظف", "فەرمانبەر")">
+                                        <div class="sg-person">
+                                            @if (r.HasPhoto && !failedPhotos.Contains(r.EmployeeId))
+                                            {
+                                                <span class="hr-avatar">
+                                                    <img src="@ProfilePhotoUrls.Thumbnail(r.EmployeeId, r.PhotoVersion)"
+                                                         alt="@r.Name" loading="lazy" decoding="async"
+                                                         @onerror="() => failedPhotos.Add(r.EmployeeId)" />
+                                                </span>
+                                            }
+                                            else
+                                            {
+                                                <span class="hr-avatar" style="background:var(--accent);color:var(--on-accent);" aria-hidden="true">
+                                                    @AvatarInitials.FromName(r.Name)
+                                                </span>
+                                            }
+                                            <div class="sg-person-meta">
+                                                <a class="sg-person-name hr-truncate" href="@($"employees/{Uri.EscapeDataString(r.EmployeeId)}")">@r.Name</a>
+                                                <span class="sg-person-id hr-num">@r.EmployeeId</span>
+                                            </div>
+                                        </div>
+                                    </td>
+
+                                    <td data-label="@L("الدرجة والمرحلة", "پلە و قۆناغ")">
+                                        <span class="hr-badge @GradeBadgeClass(r.GradeBucket)">@r.GradeDisplay</span>
+                                        @if (!string.IsNullOrWhiteSpace(r.StageName))
+                                        {
+                                            <div class="hr-meta" style="font-size:var(--fs-caption);margin-block-start:2px;">@r.StageName</div>
+                                        }
+                                    </td>
+
+                                    <td data-label="@L("المنصب والعنوان الوظيفي", "پۆست و ناونیشان")">
+                                        <div style="font-weight:600;color:var(--text);">@(r.PositionName ?? L("بدون منصب", "بێ پۆست"))</div>
+                                        <div class="hr-meta" style="font-size:var(--fs-caption);">@(r.JobTitleName ?? "—")</div>
+                                    </td>
+
+                                    <td data-label="@L("التشكيل الإداري", "پێکهاتەی کارگێڕی")">
+                                        <div>@(r.FormationName ?? "—")</div>
+                                        @if (!string.IsNullOrWhiteSpace(r.UnitName) && r.UnitName != r.FormationName)
+                                        {
+                                            <div class="hr-meta" style="font-size:var(--fs-caption);">@r.UnitName</div>
+                                        }
+                                    </td>
+
+                                    <td data-label="@L("المؤهل العلمي", "بڕوانامە")">
+                                        <div>@(r.EducationName ?? "—")</div>
+                                        @if (!string.IsNullOrWhiteSpace(r.SpecializationName))
+                                        {
+                                            <div class="hr-meta" style="font-size:var(--fs-caption);">@r.SpecializationName</div>
+                                        }
+                                    </td>
+
+                                    <td data-label="@L("الخدمة", "خزمەت")" class="hr-num">
+                                        @if (r.ServiceYears.HasValue)
+                                        {
+                                            <div>@L($"{r.ServiceYears.Value:0.#} سنة", $"{r.ServiceYears.Value:0.#} ساڵ")</div>
+                                        }
+                                        else
+                                        {
+                                            <span class="hr-meta">—</span>
+                                        }
+                                        @if (r.LastJobTitleDate.HasValue)
+                                        {
+                                            <div class="hr-meta" style="font-size:var(--fs-caption);">
+                                                @L("آخر عنوان:", "دوایین ناونیشان:") <bdi dir="ltr">@r.LastJobTitleDate.Value.ToString("yyyy/MM/dd")</bdi>
+                                            </div>
+                                        }
+                                    </td>
+
+                                    <td data-label="@L("العمر والتقاعد", "تەمەن و خانەنشینی")">
+                                        @if (r.AgeYears.HasValue && r.RetirementDate.HasValue)
+                                        {
+                                            <div style="display:flex;align-items:center;gap:var(--s-2);flex-wrap:wrap;">
+                                                <span class="hr-num" style="font-weight:600;">@L($"{r.AgeYears.Value} سنة", $"{r.AgeYears.Value} ساڵ")</span>
+                                                @if (r.IsPastRetirement)
+                                                {
+                                                    <span class="hr-badge hr-badge-danger">@L("تجاوز السن", "تێپەڕیوە")</span>
+                                                }
+                                                else if (r.IsRetiringWithin12Months)
+                                                {
+                                                    <span class="hr-badge hr-badge-warn">@L("خلال سنة", "لە ١ ساڵدا")</span>
+                                                }
+                                            </div>
+                                            <div class="hr-meta hr-num" style="font-size:var(--fs-caption);">
+                                                @L("التقاعد:", "خانەنشینی:") <bdi dir="ltr">@r.RetirementDate.Value.ToString("yyyy/MM/dd")</bdi>
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            <span class="hr-meta">—</span>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </section>
+    }
+</div>
+
+@code {
+    private sealed record GradeBucketOption(string Key, string Label, int Rank);
+
+    private sealed record SeniorGradeRow(
+        string EmployeeId,
+        string Name,
+        string GradeBucket,
+        string GradeDisplay,
+        int GradeRank,
+        string? StageName,
+        string? PositionName,
+        string? JobTitleName,
+        int? FormationId,
+        string? FormationName,
+        string? UnitName,
+        string? EducationName,
+        string? SpecializationName,
+        string? StatusName,
+        DateOnly? HireDate,
+        DateOnly? LastJobTitleDate,
+        DateOnly? BirthDate,
+        DateOnly? RetirementDate,
+        int? AgeYears,
+        double? ServiceYears,
+        bool HasPhoto,
+        int? PhotoVersion,
+        bool IsPostgrad,
+        bool IsPastRetirement,
+        bool IsRetiringWithin12Months,
+        bool IsRetiringWithin3Years,
+        bool IsRetiringWithin5Years)
+    {
+        public bool HasPosition => !string.IsNullOrWhiteSpace(PositionName);
+    }
+
+    private List<SeniorGradeRow> allRows = [];
+    private readonly HashSet<string> failedPhotos = new(StringComparer.OrdinalIgnoreCase);
+
+    private bool isLoading = true;
+    private bool loadFailed;
+    private bool isExporting;
+    private bool scopeLocked;
+    private string? lockedFormationName;
+    private HashSet<int>? allowedFormationIds;
+
+    private string? selectedGradeBucket;
+    private string searchTerm = string.Empty;
+    private string selectedFormation = string.Empty;
+    private string selectedPosition = string.Empty;
+    private string retirementFilter = string.Empty;
+
+    private string sortKey = "grade";
+    private bool sortAsc = true;
+
+    private bool Ku => Lang?.IsKurdish == true;
+    private string L(string ar, string ku) => Ku ? ku : ar;
+    private DateOnly Today => DateOnly.FromDateTime(DateTime.Today);
+
+    private IReadOnlyList<GradeBucketOption> GradeBuckets
+    {
+        get
+        {
+            var list = new List<GradeBucketOption>
+            {
+                new("العليا أ", L("الدرجة العليا أ", "پلەی باڵا أ"), 1),
+                new("العليا ب", L("الدرجة العليا ب", "پلەی باڵا ب"), 2),
+                new("الخاصة أ", L("الدرجة الخاصة أ", "پلەی تایبەت أ"), 3),
+                new("الخاصة ب", L("الدرجة الخاصة ب", "پلەی تایبەت ب"), 4),
+            };
+
+            foreach (var extra in allRows
+                .Select(r => (r.GradeBucket, r.GradeRank))
+                .Distinct()
+                .Where(x => list.All(b => b.Key != x.GradeBucket))
+                .OrderBy(x => x.GradeRank))
+            {
+                list.Add(new GradeBucketOption(extra.GradeBucket, extra.GradeBucket, extra.GradeRank));
+            }
+
+            return list;
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await AuthStateProvider.GetAuthenticationStateAsync()).User;
+        var allowed = PermissionResolver.IsAdmin(user)
+            || user.HasPermission(Permissions.SeniorGradesView)
+            || StaffRoles.All.Any(user.IsInRole)
+            || user.HasPermission(Permissions.EmployeesView);
+
+        if (!allowed)
+        {
+            NavigationManager.NavigateTo("portal", replace: true);
+            return;
+        }
+
+        Lang.OnLanguageChanged += HandleLanguageChanged;
+
+        try
+        {
+            var (isGlobal, lockedId, formations) = await FormationKpiService.GetUserFormationAccessAsync(user);
+            if (!isGlobal)
+            {
+                scopeLocked = true;
+                allowedFormationIds = lockedId is { } id ? [id] : formations.Select(f => f.Id).ToHashSet();
+                lockedFormationName = lockedId is { } lid
+                    ? formations.FirstOrDefault(f => f.Id == lid)?.Name
+                    : formations.Count == 1 ? formations[0].Name : null;
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Failed to resolve formation access on SeniorGradesPage.");
+            scopeLocked = true;
+            allowedFormationIds = [];
+        }
+
+        await LoadDataAsync();
+    }
+
+    private async Task LoadDataAsync()
+    {
+        isLoading = true;
+        loadFailed = false;
+        try
+        {
+            using var scope = ScopeFactory.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var today = Today;
+
+            var query = db.Employees
+                .AsNoTracking()
+                .Where(e => !e.IsArchived && e.Grade != null);
+
+            if (allowedFormationIds is not null)
+            {
+                query = query.Where(e => e.FormationId.HasValue && allowedFormationIds.Contains(e.FormationId.Value));
+            }
+
+            // Load candidates whose Grade Name or Code belongs to Special (الخاصة) or Senior/Higher (العليا) grades
+            var raw = await query
+                .Where(e =>
+                    e.Grade!.Name.Contains("العليا") ||
+                    e.Grade!.Name.Contains("عليا") ||
+                    e.Grade!.Name.Contains("الخاصة") ||
+                    e.Grade!.Name.Contains("خاصة") ||
+                    (e.Grade!.Code != null && (
+                        e.Grade.Code.Contains("العليا") ||
+                        e.Grade.Code.Contains("الخاصة") ||
+                        e.Grade.Code.Contains("SUP") ||
+                        e.Grade.Code.Contains("SPEC") ||
+                        e.Grade.Code.Contains("UPPER"))))
+                .Select(e => new
+                {
+                    e.EmployeeID,
+                    e.Name,
+                    GradeName = e.Grade!.Name,
+                    GradeCode = e.Grade!.Code,
+                    StageName = e.Stage != null ? e.Stage.Name : null,
+                    PositionName = e.PositionTitle != null ? e.PositionTitle.Name : null,
+                    JobTitleName = e.JobTitle != null ? e.JobTitle.Name : null,
+                    e.FormationId,
+                    FormationName = e.Formation != null ? e.Formation.Name : null,
+                    UnitName = e.AdministrativeUnit != null ? e.AdministrativeUnit.Name : null,
+                    EducationName = e.EducationLevel != null ? e.EducationLevel.Name : null,
+                    SpecializationName = e.Specialization != null ? e.Specialization.Name : null,
+                    StatusName = e.EmployeeStatus != null ? e.EmployeeStatus.Name : null,
+                    e.HireDate,
+                    e.LastJobTitleDate,
+                    e.BirthDate,
+                    PhotoVersion = db.EmployeeProfilePhotos
+                        .Where(p => p.EmployeeID == e.EmployeeID && p.IsActive)
+                        .Select(p => (int?)p.Version)
+                        .FirstOrDefault()
+                })
+                .ToListAsync();
+
+            var mapped = new List<SeniorGradeRow>();
+            foreach (var e in raw)
+            {
+                var classified = ClassifySeniorOrSpecialGrade(e.GradeCode, e.GradeName);
+                if (classified is null) continue;
+
+                var (bucket, rank) = classified.Value;
+                DateOnly? retDate = e.BirthDate?.AddYears(WorkforceStats.RetirementAge);
+                int? age = e.BirthDate is { } b ? YearsCompleted(b, today) : null;
+                double? svc = e.HireDate is { } h && h <= today
+                    ? Math.Round((today.DayNumber - h.DayNumber) / 365.2425, 1)
+                    : null;
+
+                var pastRet = retDate is { } rd1 && rd1 <= today;
+                var ret12m = retDate is { } rd2 && rd2 > today && rd2 <= today.AddYears(1);
+                var ret3y = retDate is { } rd3 && rd3 > today && rd3 <= today.AddYears(3);
+                var ret5y = retDate is { } rd4 && rd4 > today && rd4 <= today.AddYears(5);
+
+                mapped.Add(new SeniorGradeRow(
+                    EmployeeId: e.EmployeeID,
+                    Name: e.Name,
+                    GradeBucket: bucket,
+                    GradeDisplay: e.GradeName.Trim(),
+                    GradeRank: rank,
+                    StageName: e.StageName,
+                    PositionName: string.IsNullOrWhiteSpace(e.PositionName) ? null : e.PositionName.Trim(),
+                    JobTitleName: string.IsNullOrWhiteSpace(e.JobTitleName) ? null : e.JobTitleName.Trim(),
+                    FormationId: e.FormationId,
+                    FormationName: string.IsNullOrWhiteSpace(e.FormationName) ? null : e.FormationName.Trim(),
+                    UnitName: string.IsNullOrWhiteSpace(e.UnitName) ? null : e.UnitName.Trim(),
+                    EducationName: string.IsNullOrWhiteSpace(e.EducationName) ? null : e.EducationName.Trim(),
+                    SpecializationName: string.IsNullOrWhiteSpace(e.SpecializationName) ? null : e.SpecializationName.Trim(),
+                    StatusName: string.IsNullOrWhiteSpace(e.StatusName) ? null : e.StatusName.Trim(),
+                    HireDate: e.HireDate,
+                    LastJobTitleDate: e.LastJobTitleDate,
+                    BirthDate: e.BirthDate,
+                    RetirementDate: retDate,
+                    AgeYears: age,
+                    ServiceYears: svc,
+                    HasPhoto: e.PhotoVersion.HasValue,
+                    PhotoVersion: e.PhotoVersion,
+                    IsPostgrad: !string.IsNullOrWhiteSpace(e.EducationName) && WorkforceStats.IsPostgraduate(e.EducationName),
+                    IsPastRetirement: pastRet,
+                    IsRetiringWithin12Months: ret12m,
+                    IsRetiringWithin3Years: ret3y,
+                    IsRetiringWithin5Years: ret5y));
+            }
+
+            allRows = mapped;
+        }
+        catch (Exception ex)
+        {
+            loadFailed = true;
+            Logger.LogError(ex, "Failed to load SeniorGradesPage data.");
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private static (string Bucket, int Rank)? ClassifySeniorOrSpecialGrade(string? code, string? name)
+    {
+        var normalized = WorkforceStats.NormalizeGradeCode(code, name);
+        if (normalized == "العليا أ") return ("العليا أ", 1);
+        if (normalized == "العليا ب") return ("العليا ب", 2);
+        if (normalized == "الخاصة أ") return ("الخاصة أ", 3);
+        if (normalized == "الخاصة ب") return ("الخاصة ب", 4);
+
+        // Exclude regular numeric grades 1..10
+        if (int.TryParse(normalized, out _)) return null;
+
+        var combined = $"{code} {name}".Trim();
+        if (combined.Contains("العليا") || combined.Contains("عليا"))
+        {
+            if (combined.Contains("أ") || combined.Contains("ا") && combined.EndsWith("ا")) return ("العليا أ", 1);
+            if (combined.Contains("ب")) return ("العليا ب", 2);
+            return ("الدرجة العليا", 2);
+        }
+
+        if (combined.Contains("الخاصة") || combined.Contains("خاصة"))
+        {
+            if (combined.Contains("أ")) return ("الخاصة أ", 3);
+            if (combined.Contains("ب")) return ("الخاصة ب", 4);
+            return ("الدرجة الخاصة", 4);
+        }
+
+        return null;
+    }
+
+    private static int YearsCompleted(DateOnly from, DateOnly to)
+    {
+        var years = to.Year - from.Year;
+        if (from.AddYears(years) > to) years--;
+        return Math.Max(0, years);
+    }
+
+    private List<SeniorGradeRow> GradeFilteredRows =>
+        selectedGradeBucket is null
+            ? allRows
+            : allRows.Where(r => r.GradeBucket == selectedGradeBucket).ToList();
+
+    private List<SeniorGradeRow> FilteredRows
+    {
+        get
+        {
+            IEnumerable<SeniorGradeRow> q = GradeFilteredRows;
+
+            if (!string.IsNullOrWhiteSpace(selectedFormation))
+            {
+                q = q.Where(r => r.FormationName == selectedFormation);
+            }
+
+            if (!string.IsNullOrWhiteSpace(selectedPosition))
+            {
+                var noPos = L("بدون منصب", "بێ پۆست");
+                q = selectedPosition == noPos
+                    ? q.Where(r => r.PositionName is null)
+                    : q.Where(r => r.PositionName == selectedPosition);
+            }
+
+            if (!string.IsNullOrWhiteSpace(retirementFilter))
+            {
+                q = retirementFilter switch
+                {
+                    "past" => q.Where(r => r.IsPastRetirement),
+                    "12m" => q.Where(r => r.IsRetiringWithin12Months),
+                    "3y" => q.Where(r => r.IsRetiringWithin3Years),
+                    "5y" => q.Where(r => r.IsRetiringWithin5Years),
+                    _ => q
+                };
+            }
+
+            if (!string.IsNullOrWhiteSpace(searchTerm))
+            {
+                var term = searchTerm.Trim();
+                q = q.Where(r =>
+                    r.Name.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                    r.EmployeeId.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                    (r.PositionName?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                    (r.JobTitleName?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                    (r.FormationName?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false));
+            }
+
+            return q.ToList();
+        }
+    }
+
+    private IEnumerable<SeniorGradeRow> SortedRows => (sortKey, sortAsc) switch
+    {
+        ("name", true) => FilteredRows.OrderBy(r => r.Name),
+        ("name", false) => FilteredRows.OrderByDescending(r => r.Name),
+        ("position", true) => FilteredRows.OrderBy(r => r.PositionName is null).ThenBy(r => r.PositionName).ThenBy(r => r.Name),
+        ("position", false) => FilteredRows.OrderBy(r => r.PositionName is null).ThenByDescending(r => r.PositionName).ThenBy(r => r.Name),
+        ("formation", true) => FilteredRows.OrderBy(r => r.FormationName ?? "—").ThenBy(r => r.GradeRank).ThenBy(r => r.Name),
+        ("formation", false) => FilteredRows.OrderByDescending(r => r.FormationName ?? "—").ThenBy(r => r.GradeRank).ThenBy(r => r.Name),
+        ("service", true) => FilteredRows.OrderBy(r => r.ServiceYears ?? -1),
+        ("service", false) => FilteredRows.OrderByDescending(r => r.ServiceYears ?? -1),
+        ("retirement", true) => FilteredRows.OrderBy(r => r.RetirementDate ?? DateOnly.MaxValue),
+        ("retirement", false) => FilteredRows.OrderByDescending(r => r.RetirementDate ?? DateOnly.MinValue),
+        (_, false) => FilteredRows.OrderByDescending(r => r.GradeRank).ThenBy(r => r.Name),
+        _ => FilteredRows.OrderBy(r => r.GradeRank).ThenBy(r => r.PositionName is null).ThenBy(r => r.Name)
+    };
+
+    private IReadOnlyList<string> AvailableFormations =>
+        GradeFilteredRows
+            .Where(r => !string.IsNullOrWhiteSpace(r.FormationName))
+            .Select(r => r.FormationName!)
+            .Distinct()
+            .OrderBy(x => x)
+            .ToList();
+
+    private IReadOnlyList<string> AvailablePositions =>
+        GradeFilteredRows
+            .Where(r => !string.IsNullOrWhiteSpace(r.PositionName))
+            .Select(r => r.PositionName!)
+            .Distinct()
+            .OrderBy(x => x)
+            .ToList();
+
+    private IReadOnlyList<StatItem> FormationBreakdown =>
+        GradeFilteredRows
+            .GroupBy(r => r.FormationName ?? L("غير محدد", "دیارینەکراو"))
+            .Select(g => new StatItem(g.Key, g.Count()))
+            .OrderByDescending(s => s.Count)
+            .ThenBy(s => s.Name)
+            .ToList();
+
+    private IReadOnlyList<StatItem> PositionBreakdown =>
+        GradeFilteredRows
+            .GroupBy(r => r.PositionName ?? L("بدون منصب", "بێ پۆست"))
+            .Select(g => new StatItem(g.Key, g.Count()))
+            .OrderByDescending(s => s.Count)
+            .ThenBy(s => s.Name)
+            .ToList();
+
+    private HashSet<string> SelectedFormationSet =>
+        string.IsNullOrWhiteSpace(selectedFormation) ? [] : [selectedFormation];
+
+    private HashSet<string> SelectedPositionSet =>
+        string.IsNullOrWhiteSpace(selectedPosition) ? [] : [selectedPosition];
+
+    private int Retiring12mCount => FilteredRows.Count(r => r.IsRetiringWithin12Months);
+    private int Retiring3yCount => FilteredRows.Count(r => r.IsRetiringWithin3Years);
+    private int PastRetirementCount => FilteredRows.Count(r => r.IsPastRetirement);
+
+    private string AverageAgeText
+    {
+        get
+        {
+            var ages = FilteredRows.Where(r => r.AgeYears.HasValue).Select(r => r.AgeYears!.Value).ToList();
+            return ages.Count == 0 ? "—" : L($"{ages.Average():0.#} سنة", $"{ages.Average():0.#} ساڵ");
+        }
+    }
+
+    private string AverageServiceText
+    {
+        get
+        {
+            var svcs = FilteredRows.Where(r => r.ServiceYears.HasValue).Select(r => r.ServiceYears!.Value).ToList();
+            return svcs.Count == 0 ? "—" : L($"{svcs.Average():0.#} سنة", $"{svcs.Average():0.#} ساڵ");
+        }
+    }
+
+    private bool HasActiveFilters =>
+        selectedGradeBucket is not null ||
+        !string.IsNullOrWhiteSpace(searchTerm) ||
+        !string.IsNullOrWhiteSpace(selectedFormation) ||
+        !string.IsNullOrWhiteSpace(selectedPosition) ||
+        !string.IsNullOrWhiteSpace(retirementFilter);
+
+    private void SelectGradeBucket(string? bucket) => selectedGradeBucket = bucket;
+
+    private void ToggleFormationFilter(string name)
+    {
+        if (scopeLocked) return;
+        selectedFormation = selectedFormation == name ? string.Empty : name;
+    }
+
+    private void TogglePositionFilter(string name)
+    {
+        selectedPosition = selectedPosition == name ? string.Empty : name;
+    }
+
+    private void SetRetirementFilter(string key)
+    {
+        retirementFilter = retirementFilter == key ? string.Empty : key;
+    }
+
+    private void ClearFilters()
+    {
+        selectedGradeBucket = null;
+        searchTerm = string.Empty;
+        if (!scopeLocked) selectedFormation = string.Empty;
+        selectedPosition = string.Empty;
+        retirementFilter = string.Empty;
+    }
+
+    private void SetSort(string key)
+    {
+        if (sortKey == key) sortAsc = !sortAsc;
+        else { sortKey = key; sortAsc = true; }
+    }
+
+    private string AriaSort(string key) =>
+        sortKey != key ? "none" : (sortAsc ? "ascending" : "descending");
+
+    private static string GradeBadgeClass(string bucket) => bucket switch
+    {
+        "العليا أ" or "العليا ب" or "الدرجة العليا" => "hr-badge-solid",
+        _ => "hr-badge-accent"
+    };
+
+    private static string Pct(int count, int total)
+    {
+        if (total <= 0 || count <= 0) return "0%";
+        var p = count * 100.0 / total;
+        return p < 0.1 ? "<0.1%" : p.ToString(p >= 10 ? "0" : "0.#", System.Globalization.CultureInfo.InvariantCulture) + "%";
+    }
+
+    private async Task ExportExcelAsync()
+    {
+        var list = SortedRows.ToList();
+        if (isExporting || list.Count == 0) return;
+
+        isExporting = true;
+        try
+        {
+            using var workbook = new XLWorkbook();
+            workbook.RightToLeft = true;
+
+            var ws = workbook.Worksheets.Add("الدرجات الخاصة والعليا");
+            ws.RightToLeft = true;
+
+            ws.Cell(1, 1).Value = "البنك المركزي العراقي — سجل شاغلي الدرجات الخاصة والعليا";
+            ws.Range(1, 1, 1, 12).Merge().Style
+                .Font.SetBold(true).Font.SetFontSize(13)
+                .Fill.SetBackgroundColor(XLColor.FromHtml("#261538"))
+                .Font.SetFontColor(XLColor.White)
+                .Alignment.SetHorizontal(XLAlignmentHorizontalValues.Center);
+
+            var scopeLabel = selectedGradeBucket ?? "كافة الدرجات الخاصة والعليا (العليا أ، العليا ب، الخاصة أ، الخاصة ب)";
+            ws.Cell(2, 1).Value = $"النطاق: {scopeLabel} | العدد: {list.Count} | تاريخ الاستخراج: {DateTime.Now:yyyy/MM/dd HH:mm}";
+            ws.Range(2, 1, 2, 12).Merge().Style
+                .Font.SetFontSize(10)
+                .Fill.SetBackgroundColor(XLColor.FromHtml("#F4F1F8"))
+                .Alignment.SetHorizontal(XLAlignmentHorizontalValues.Center);
+
+            string[] headers =
+            [
+                "#", "الرقم الوظيفي", "الاسم الكامل", "فئة الدرجة", "الدرجة المسجلة", "المرحلة",
+                "المنصب", "العنوان الوظيفي", "التشكيل الإداري", "المؤهل العلمي والاختصاص",
+                "سنوات الخدمة", "العمر وتاريخ التقاعد"
+            ];
+
+            for (var c = 0; c < headers.Length; c++)
+            {
+                var cell = ws.Cell(4, c + 1);
+                cell.Value = headers[c];
+                cell.Style.Font.SetBold(true)
+                    .Fill.SetBackgroundColor(XLColor.FromHtml("#3B1E54"))
+                    .Font.SetFontColor(XLColor.White)
+                    .Alignment.SetHorizontal(XLAlignmentHorizontalValues.Center);
+            }
+
+            for (var i = 0; i < list.Count; i++)
+            {
+                var r = list[i];
+                var rowIdx = i + 5;
+                ws.Cell(rowIdx, 1).Value = i + 1;
+                ws.Cell(rowIdx, 2).Value = r.EmployeeId;
+                ws.Cell(rowIdx, 3).Value = r.Name;
+                ws.Cell(rowIdx, 4).Value = r.GradeBucket;
+                ws.Cell(rowIdx, 5).Value = r.GradeDisplay;
+                ws.Cell(rowIdx, 6).Value = r.StageName ?? "—";
+                ws.Cell(rowIdx, 7).Value = r.PositionName ?? "بدون منصب";
+                ws.Cell(rowIdx, 8).Value = r.JobTitleName ?? "—";
+                ws.Cell(rowIdx, 9).Value = r.FormationName ?? "—";
+                ws.Cell(rowIdx, 10).Value = string.Join(" — ", new[] { r.EducationName, r.SpecializationName }.Where(x => !string.IsNullOrWhiteSpace(x)));
+                ws.Cell(rowIdx, 11).Value = r.ServiceYears.HasValue ? $"{r.ServiceYears.Value:0.#}" : "—";
+                ws.Cell(rowIdx, 12).Value = r.AgeYears.HasValue && r.RetirementDate.HasValue
+                    ? $"{r.AgeYears.Value} سنة ({r.RetirementDate.Value:yyyy/MM/dd})"
+                    : "—";
+            }
+
+            ws.Columns(1, 12).AdjustToContents();
+
+            using var ms = new MemoryStream();
+            workbook.SaveAs(ms);
+            var base64 = Convert.ToBase64String(ms.ToArray());
+            var filename = $"الدرجات_الخاصة_والعليا_{DateTime.Now:yyyyMMdd_HHmm}.xlsx";
+
+            await JSRuntime.InvokeVoidAsync("downloadBase64File", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", base64, filename);
+            Toast.Success(L($"تم تصدير ملف الإكسل ({list.Count:N0} سجل) بنجاح.", $"فایلی ئیکسڵ ({list.Count:N0} تۆمار) هەناردە کرا."));
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Failed to export SeniorGradesPage Excel.");
+            Toast.Danger(L($"تعذّر تصدير ملف الإكسل: {ex.Message}", $"هەناردەکردنی ئیکسڵ سەرنەکەوت: {ex.Message}"));
+        }
+        finally
+        {
+            isExporting = false;
+        }
+    }
+
+    private void HandleLanguageChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Lang.OnLanguageChanged -= HandleLanguageChanged;
+    }
+}

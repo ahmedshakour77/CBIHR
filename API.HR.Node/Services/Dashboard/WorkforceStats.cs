@@ -19,7 +19,18 @@ public sealed record PyramidBand(string Band, int Male, int Female, int Unset);
 public sealed record HeatmapCellStat(int Stage, int Count);
 public sealed record HeatmapRowStat(string Grade, int Sort, int Total, IReadOnlyList<HeatmapCellStat> Cells);
 
-public sealed record ForecastYear(int Year, int Retirees, int Supervisory, int Cumulative, int Projected, string TopFormation, int TopFormationCount);
+public sealed record ForecastYear(
+    int Year,
+    int Retirees,
+    int Supervisory,
+    int Cumulative,
+    int Projected,
+    string TopFormation,
+    int TopFormationCount,
+    IReadOnlyList<StatItem>? ByPosition = null)
+{
+    public IReadOnlyList<StatItem> Positions => ByPosition ?? [];
+}
 
 public sealed record LeaveTodayItem(WorkforceRow Employee, string Type, DateOnly End);
 
@@ -126,6 +137,7 @@ public sealed class WorkforceStatsResult
     public required IReadOnlyList<HeatmapRowStat> Heatmap { get; init; }
     public int HeatmapMax { get; init; }
     public required IReadOnlyList<ForecastYear> Forecast { get; init; }
+    public IReadOnlyList<StatItem> ForecastByPosition { get; init; } = [];
 
     public required IReadOnlyList<LeaveTodayItem> OnLeaveToday { get; init; }
     public int ReturningThisWeek { get; init; }
@@ -439,9 +451,25 @@ public static class WorkforceStats
             var inYear = retiring.Where(x => offset == 0 ? x.Date.Year <= year : x.Date.Year == year).ToList();
             cumulative += inYear.Count;
             var top = inYear.GroupBy(x => x.Row.Formation).OrderByDescending(g => g.Count()).FirstOrDefault();
+            var byPosition = inYear
+                .Where(x => !string.IsNullOrWhiteSpace(x.Row.Position))
+                .GroupBy(x => x.Row.Position!)
+                .Select(g => new StatItem(g.Key, g.Count()))
+                .OrderByDescending(s => s.Count)
+                .ThenBy(s => s.Name)
+                .ToList();
             forecast.Add(new ForecastYear(year, inYear.Count, inYear.Count(x => x.Row.Position is not null), cumulative,
-                Math.Max(0, rows.Count - cumulative), top?.Key ?? "—", top?.Count() ?? 0));
+                Math.Max(0, rows.Count - cumulative), top?.Key ?? "—", top?.Count() ?? 0, byPosition));
         }
+
+        var lastForecastYear = today.Year + 9;
+        var forecastByPosition = retiring
+            .Where(x => x.Date.Year <= lastForecastYear && !string.IsNullOrWhiteSpace(x.Row.Position))
+            .GroupBy(x => x.Row.Position!)
+            .Select(g => new StatItem(g.Key, g.Count()))
+            .OrderByDescending(s => s.Count)
+            .ThenBy(s => s.Name)
+            .ToList();
 
         var leaves = snapshot.Leaves.Where(l => ids.Contains(l.EmployeeId)).ToList();
         var byId = rows.ToDictionary(r => r.Id);
@@ -497,6 +525,7 @@ public static class WorkforceStats
             Heatmap = heatmap,
             HeatmapMax = heatmap.SelectMany(r => r.Cells).Select(c => c.Count).DefaultIfEmpty(0).Max(),
             Forecast = forecast,
+            ForecastByPosition = forecastByPosition,
             OnLeaveToday = outToday,
             ReturningThisWeek = outToday.Count(l => l.End <= today.AddDays(6)),
             LeaveTodayByType = Ranked(outToday.Select(l => l.Type)),

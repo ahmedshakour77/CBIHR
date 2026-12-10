@@ -1,10 +1,10 @@
 @*
     Ten-year retirement forecast at the statutory age. Each year is a column of
-    retirees with the supervisory share drawn inside it; beneath it, the share
-    of today's scope gone by the end of that year. A column opens that year's
-    list. The first year also carries anyone already past the age.
+    retirees with leadership/supervisory positions stacked inside it by position
+    type (categorical --series-* fills); beneath it, the share of today's scope
+    gone by the end of that year and interactive position-type legend chips.
 *@
-<div class="hr-viz-fc @(Compact ? "is-compact" : null)">
+<div class="hr-viz-fc @(Compact ? "is-compact" : null) @(PositionSlices.Count > 0 ? "has-pos-series" : null)">
     @if (Years.Count == 0 || Years.Sum(y => y.Retirees) == 0)
     {
         <p class="hr-viz-empty">@(Lang.IsKurdish ? "لە چوارچێوەی ئێستادا کەس لە دە ساڵی داهاتوودا ناگاتە تەمەنی خانەنشینی." : "لا أحد يبلغ سن التقاعد خلال السنوات العشر القادمة ضمن النطاق الحالي.")</p>
@@ -12,15 +12,28 @@
     else
     {
         var max = Math.Max(1, Years.Max(y => y.Retirees));
-        <ol class="hr-viz-fc-plot" aria-label="@(Label ?? (Lang.IsKurdish ? "خانەنشینە چاوەڕوانکراوەکان لە هەر ساڵێکدا" : "المتقاعدون المتوقعون في كل سنة"))">
+        <ol class="hr-viz-fc-plot" aria-label="@(Label ?? (Lang.IsKurdish ? "خانەنشینە چاوەڕوانکراوەکان لە هەر ساڵێکدا بەپێی جۆری پۆست" : "المتقاعدون المتوقعون في كل سنة مع تفصيل المناصب القيادية"))">
             @foreach (var y in Years)
             {
+                var yearSegments = BuildYearSegments(y);
+                var tip = BuildYearTooltip(y);
                 <li @key="y.Year" class="hr-viz-fc-year">
                     <button type="button" class="hr-viz-col-hit" @onclick="() => OnYear.InvokeAsync(y.Year)" disabled="@(y.Retirees == 0)"
-                            aria-label="@(Lang.IsKurdish ? $"{y.Year}: {y.Retirees:N0} خانەنشین، {y.Supervisory:N0} لەوانە خاوەن پۆستن. پیشاندانی لیست" : $"{y.Year}: {y.Retirees:N0} متقاعداً، منهم {y.Supervisory:N0} من شاغلي المناصب. عرض القائمة")">
+                            title="@tip" aria-label="@tip">
                         <span class="hr-viz-col-value hr-num">@y.Retirees.ToString("N0")</span>
                         <span class="hr-viz-col-bar" style="block-size:@Viz.Css(y.Retirees * 100.0 / max)%">
-                            <span class="hr-viz-fc-lead" style="block-size:@Viz.Css(y.Retirees > 0 ? y.Supervisory * 100.0 / y.Retirees : 0)%"></span>
+                            @if (PositionSlices.Count > 0 && yearSegments.Count > 0)
+                            {
+                                @foreach (var seg in yearSegments)
+                                {
+                                    <span @key="seg.Name" class="hr-viz-fc-seg @seg.SeriesClass"
+                                          style="block-size:@Viz.Css(y.Retirees > 0 ? seg.Count * 100.0 / y.Retirees : 0)%"></span>
+                                }
+                            }
+                            else
+                            {
+                                <span class="hr-viz-fc-lead" style="block-size:@Viz.Css(y.Retirees > 0 ? y.Supervisory * 100.0 / y.Retirees : 0)%"></span>
+                            }
                         </span>
                     </button>
                     <span class="hr-viz-col-label hr-num" aria-hidden="true">@y.Year</span>
@@ -31,14 +44,48 @@
                 </li>
             }
         </ol>
-        <p class="hr-viz-fc-key">
-            <span><span class="hr-viz-swatch is-accent" aria-hidden="true"></span> @(Lang.IsKurdish ? "خانەنشینەکانی ساڵ" : "المتقاعدون في السنة")</span>
-            <span><span class="hr-viz-swatch is-lead" aria-hidden="true"></span> @(Lang.IsKurdish ? "لەوانە خاوەن پۆست" : "منهم شاغلو مناصب")</span>
+
+        <div class="hr-viz-fc-key">
+            @if (PositionSlices.Count > 0)
+            {
+                <span>
+                    <span class="hr-viz-swatch" style="background:var(--viz-fill-quiet)" aria-hidden="true"></span>
+                    @(Lang.IsKurdish ? "بێ پۆست" : "بدون منصب")
+                </span>
+                @for (var i = 0; i < PositionSlices.Count; i++)
+                {
+                    var slice = PositionSlices[i];
+                    var seriesClass = Viz.Series(i);
+                    var canPick = OnPosition.HasDelegate && slice.Name != Viz.Other;
+                    if (canPick)
+                    {
+                        <button type="button" @key="slice.Name" class="hr-viz-fc-chip" @onclick="() => OnPosition.InvokeAsync(slice.Name)"
+                                title="@(Lang.IsKurdish ? $"پیشاندانی خاوەن پۆستی ({slice.Name}) کە لە ١٠ ساڵدا خانەنشین دەبن" : $"عرض شاغلي منصب ({slice.Name}) المتقاعدين خلال 10 سنوات")">
+                            <span class="hr-viz-swatch @seriesClass" aria-hidden="true"></span>
+                            <span>@Viz.Display(slice.Name, Lang.IsKurdish)</span>
+                            <strong class="hr-num">@slice.Count.ToString("N0")</strong>
+                        </button>
+                    }
+                    else
+                    {
+                        <span @key="slice.Name">
+                            <span class="hr-viz-swatch @seriesClass" aria-hidden="true"></span>
+                            <span>@Viz.Display(slice.Name, Lang.IsKurdish)</span>
+                            <strong class="hr-num">(@slice.Count.ToString("N0"))</strong>
+                        </span>
+                    }
+                }
+            }
+            else
+            {
+                <span><span class="hr-viz-swatch is-accent" aria-hidden="true"></span> @(Lang.IsKurdish ? "خانەنشینەکانی ساڵ" : "المتقاعدون في السنة")</span>
+                <span><span class="hr-viz-swatch is-lead" aria-hidden="true"></span> @(Lang.IsKurdish ? "لەوانە خاوەن پۆست" : "منهم شاغلو مناصب")</span>
+            }
             @if (!Compact)
             {
-                <span>@(Lang.IsKurdish ? "ژمارەی ژێر ساڵ: ڕێژەی کۆبووەوە لە چوارچێوەی ئێستا" : "الرقم أسفل السنة: النسبة التراكمية من النطاق الحالي")</span>
+                <span>@(Lang.IsKurdish ? "· ژمارەی ژێر ساڵ: ڕێژەی کۆبووەوە لە چوارچێوەی ئێستا" : "· الرقم أسفل السنة: النسبة التراكمية من النطاق الحالي")</span>
             }
-        </p>
+        </div>
     }
 </div>
 
@@ -46,6 +93,72 @@
     [Parameter, EditorRequired] public IReadOnlyList<ForecastYear> Years { get; set; } = [];
     [Parameter] public int BaseTotal { get; set; }
     [Parameter] public EventCallback<int> OnYear { get; set; }
+    [Parameter] public EventCallback<string> OnPosition { get; set; }
     [Parameter] public bool Compact { get; set; }
     [Parameter] public string? Label { get; set; }
+
+    private sealed record YearPositionSegment(string Name, int Count, string SeriesClass);
+
+    private List<StatItem> PositionSlices = [];
+    private Dictionary<string, int> NamedPositionIndex = [];
+
+    protected override void OnParametersSet()
+    {
+        var totals = Years
+            .SelectMany(y => y.Positions)
+            .GroupBy(p => p.Name)
+            .Select(g => new StatItem(g.Key, g.Sum(x => x.Count)))
+            .OrderByDescending(s => s.Count)
+            .ThenBy(s => s.Name)
+            .ToList();
+
+        PositionSlices = Viz.Fold(totals, 5, null);
+        NamedPositionIndex = PositionSlices
+            .Select((s, idx) => (s.Name, idx))
+            .Where(x => x.Name != Viz.Other)
+            .ToDictionary(x => x.Name, x => x.idx);
+    }
+
+    private List<YearPositionSegment> BuildYearSegments(ForecastYear y)
+    {
+        if (y.Positions.Count == 0 || PositionSlices.Count == 0) return [];
+        var byName = y.Positions.ToDictionary(p => p.Name, p => p.Count);
+        var segments = new List<YearPositionSegment>();
+        var otherCount = 0;
+
+        foreach (var p in y.Positions)
+        {
+            if (!NamedPositionIndex.ContainsKey(p.Name))
+            {
+                otherCount += p.Count;
+            }
+        }
+
+        for (var i = 0; i < PositionSlices.Count; i++)
+        {
+            var slice = PositionSlices[i];
+            var c = slice.Name == Viz.Other ? otherCount : byName.GetValueOrDefault(slice.Name);
+            if (c > 0)
+            {
+                segments.Add(new YearPositionSegment(slice.Name, c, Viz.Series(i)));
+            }
+        }
+
+        return segments;
+    }
+
+    private string BuildYearTooltip(ForecastYear y)
+    {
+        if (y.Positions.Count == 0)
+        {
+            return Lang.IsKurdish
+                ? $"{y.Year}: {y.Retirees:N0} خانەنشین، {y.Supervisory:N0} لەوانە خاوەن پۆستن. پیشاندانی لیست"
+                : $"{y.Year}: {y.Retirees:N0} متقاعداً (لا يوجد بينهم شاغلو مناصب). اضغط لعرض القائمة";
+        }
+
+        var breakdown = string.Join("، ", y.Positions.Select(p => $"{p.Name}: {p.Count:N0}"));
+        return Lang.IsKurdish
+            ? $"{y.Year}: {y.Retirees:N0} خانەنشین — پۆستەکان ({y.Supervisory:N0}): {breakdown}"
+            : $"{y.Year}: {y.Retirees:N0} متقاعداً — المناصب ({y.Supervisory:N0}): {breakdown}";
+    }
 }
