@@ -155,7 +155,7 @@ builder.Services.Configure<ProfilePhotoOptions>(
     builder.Configuration.GetSection(ProfilePhotoOptions.SectionName));
 
 builder.Services.AddSingleton<IFileStorageService, LocalFileStorageService>();
-// Microsoft Defender when present (every Windows Server); the placeholder only where it is not.
+// Microsoft Defender when present (every Windows Server); fail-closed fallback scanner where it is not.
 var defenderPath = DefenderFileMalwareScanner.FindEngine(builder.Configuration);
 if (defenderPath is not null)
 {
@@ -163,7 +163,11 @@ if (defenderPath is not null)
         Path.GetTempPath(),
         "API.HR.Node", "ScanQuarantine");
     builder.Services.AddSingleton<IFileMalwareScanner>(sp => new DefenderFileMalwareScanner(
-        defenderPath, quarantine, sp.GetRequiredService<ILogger<DefenderFileMalwareScanner>>(), sp.GetRequiredService<IHostEnvironment>()));
+        defenderPath,
+        quarantine,
+        sp.GetRequiredService<ILogger<DefenderFileMalwareScanner>>(),
+        sp.GetRequiredService<IHostEnvironment>(),
+        sp.GetRequiredService<IConfiguration>()));
 }
 else
 {
