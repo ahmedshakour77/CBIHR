@@ -10,7 +10,7 @@ useDefault = true
 [[allowlists]]
 description = "FIDO2 Android origin: SHA-256 fingerprint of the app's PUBLIC signing certificate (public by design)"
 regexTarget = "match"
-regexes = [ '''android:apk-key-hash:[A-Za-z0-9_-]{43}''' ]
+regexes = [ '''apk-key-hash:[A-Za-z0-9_-]{43}''' ]
 
 [[allowlists]]
 description = "Package / content integrity hashes in lock files and the SBOM (public checksums)"
