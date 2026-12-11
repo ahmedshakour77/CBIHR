@@ -36,11 +36,33 @@ public sealed class FileLoggerProvider : ILoggerProvider
         return _loggers.GetOrAdd(categoryName, name => new FileLogger(name, this));
     }
 
-    internal void WriteLog(string formattedEntry)
+    private long _droppedEntries;
+
+    /// <summary>
+    /// P0-09 (SEC-LOG-02): entries are no longer silently lost. Warnings and above wait
+    /// briefly for queue space; anything still dropped is counted and reported in the
+    /// log itself, so a gap is visible to reviewers.
+    /// </summary>
+    internal void WriteLog(string formattedEntry, LogLevel level = LogLevel.Information)
     {
-        if (!_cts.IsCancellationRequested)
+        if (_entryQueue.IsAddingCompleted)
         {
-            _entryQueue.TryAdd(formattedEntry);
+            return;
+        }
+
+        try
+        {
+            var accepted = level >= LogLevel.Warning
+                ? _entryQueue.TryAdd(formattedEntry, 250)
+                : _entryQueue.TryAdd(formattedEntry);
+            if (!accepted)
+            {
+                Interlocked.Increment(ref _droppedEntries);
+            }
+        }
+        catch (InvalidOperationException)
+        {
+            // Adding completed during shutdown.
         }
     }
 
@@ -48,13 +70,21 @@ public sealed class FileLoggerProvider : ILoggerProvider
     {
         var batch = new StringBuilder();
         string? lastPruneDate = null;
+        string? pending = null;
+        var failures = 0;
 
-        while (!_cts.Token.IsCancellationRequested)
+        // Runs until CompleteAdding() was called AND the queue is drained (shutdown flush).
+        while (!_entryQueue.IsCompleted)
         {
             try
             {
-                if (_entryQueue.TryTake(out var entry, 100, _cts.Token))
+                if (pending is null)
                 {
+                    if (!_entryQueue.TryTake(out var entry, 100))
+                    {
+                        continue;
+                    }
+
                     // Drain whatever else is queued and write it in one append,
                     // instead of opening and closing the file once per line.
                     batch.Clear().Append(entry).Append(Environment.NewLine);
@@ -63,26 +93,44 @@ public sealed class FileLoggerProvider : ILoggerProvider
                         batch.Append(next).Append(Environment.NewLine);
                     }
 
-                    var dateStr = DateTime.UtcNow.ToString("yyyy-MM-dd");
-                    var fileName = $"{_options.FilePrefix}{dateStr}.log";
-                    var filePath = Path.Combine(_options.LogDirectory, fileName);
-
-                    await File.AppendAllTextAsync(filePath, batch.ToString(), Encoding.UTF8);
-
-                    if (lastPruneDate != dateStr)
+                    var dropped = Interlocked.Exchange(ref _droppedEntries, 0);
+                    if (dropped > 0)
                     {
-                        lastPruneDate = dateStr;
-                        PruneOldFiles();
+                        batch.Append($"[{DateTimeOffset.UtcNow:yyyy-MM-dd HH:mm:ss.fff zzz}] [Warning] [FileLogger] {dropped} log entries were dropped because the log queue was full.")
+                             .Append(Environment.NewLine);
                     }
+
+                    pending = batch.ToString();
                 }
-            }
-            catch (OperationCanceledException)
-            {
-                break;
+
+                var dateStr = DateTime.UtcNow.ToString("yyyy-MM-dd");
+                var fileName = $"{_options.FilePrefix}{dateStr}.log";
+                var filePath = Path.Combine(_options.LogDirectory, fileName);
+
+                await File.AppendAllTextAsync(filePath, pending, Encoding.UTF8);
+                pending = null;
+                failures = 0;
+
+                if (lastPruneDate != dateStr)
+                {
+                    lastPruneDate = dateStr;
+                    PruneOldFiles();
+                }
             }
             catch
             {
-                // Ignore background logging errors to keep the pipeline stable
+                // I/O failure (locked file, full disk): retry the same batch a few times
+                // instead of discarding it, then give up on that batch only.
+                if (++failures >= 5)
+                {
+                    pending = null;
+                    failures = 0;
+                    Interlocked.Increment(ref _droppedEntries);
+                }
+                else
+                {
+                    await Task.Delay(200);
+                }
             }
         }
     }
@@ -108,12 +156,14 @@ public sealed class FileLoggerProvider : ILoggerProvider
 
     public void Dispose()
     {
-        _cts.Cancel();
+        // Flush on shutdown: stop accepting, let the writer drain the queue, then stop.
+        _entryQueue.CompleteAdding();
         try
         {
-            _processTask.Wait(1000);
+            _processTask.Wait(TimeSpan.FromSeconds(5));
         }
         catch { }
+        _cts.Cancel();
         _cts.Dispose();
         _entryQueue.Dispose();
         _loggers.Clear();
@@ -148,18 +198,27 @@ public sealed class FileLogger : ILogger
         if (string.IsNullOrEmpty(message) && exception == null) return;
 
         var timestamp = DateTimeOffset.UtcNow.ToString("yyyy-MM-dd HH:mm:ss.fff zzz");
+
+        // P0-09 (SEC-LOG-01): correlation. The W3C trace id links every line of one
+        // request (and the trace id returned to clients in safe error messages).
+        var traceId = System.Diagnostics.Activity.Current?.TraceId.ToString() ?? "-";
+
+        // Log-injection prevention: user-controlled text inside the message cannot start
+        // a new, forged log line (CR/LF and control characters are escaped).
+        var safeMessage = LogSanitizer.ForLog(message, 16_384);
+
         var sb = new StringBuilder();
-        sb.Append($"[{timestamp}] [{logLevel}] [{_categoryName}] {message}");
+        sb.Append($"[{timestamp}] [{logLevel}] [trace:{traceId}] [{_categoryName}] {safeMessage}");
 
         if (exception != null)
         {
             sb.AppendLine();
-            sb.Append($"  Exception: {exception.GetType().FullName}: {exception.Message}");
+            sb.Append($"  Exception: {exception.GetType().FullName}: {LogSanitizer.ForLog(exception.Message, 4096)}");
             sb.AppendLine();
             sb.Append($"  StackTrace: {exception.StackTrace}");
         }
 
-        _provider.WriteLog(sb.ToString());
+        _provider.WriteLog(sb.ToString(), logLevel);
     }
 }
 

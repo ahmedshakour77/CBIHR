@@ -335,6 +335,9 @@ public static class CourseEndpoints
                 course.Status,
                 course.CreatedAtUtc));
         })
+        // P0-03 (SEC-AUTHZ-08): creating a (pre-approved) training record for any employee
+        // was open to every authenticated user (BFLA). Requires Courses.Edit.
+        .RequireAuthorization(Permissions.CoursesEdit)
         .WithName("CreateCourse")
         .WithSummary("تسجيل دورة تدريبية جديدة لموظف");
 
@@ -459,7 +462,7 @@ public static class CourseEndpoints
             }
             catch (Exception ex)
             {
-                return Results.BadRequest(new { message = ex.Message });
+                return Results.BadRequest(new { message = SafeErrorMessage.For(ex) });
             }
         })
         .DisableAntiforgery()

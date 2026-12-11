@@ -163,7 +163,7 @@ public static class CanvaEndpoints
             }
             catch (Exception ex)
             {
-                return Results.Problem(ex.Message);
+                return Results.Problem(SafeErrorMessage.For(ex));
             }
         });
 

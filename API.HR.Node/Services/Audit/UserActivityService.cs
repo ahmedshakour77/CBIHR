@@ -131,8 +131,33 @@ public sealed class UserActivityService : IUserActivityService, IHostedService, 
         });
     }
 
+    /// <summary>P0-05 / P0-09 retention: activity trail files older than this are deleted.</summary>
+    internal static readonly TimeSpan ActivityRetention = TimeSpan.FromDays(180);
+    private string? _lastPruneDay;
+
+    private void PruneExpiredActivityFiles()
+    {
+        var today = DateTime.UtcNow.ToString("yyyy-MM-dd");
+        if (_lastPruneDay == today) return;
+        _lastPruneDay = today;
+
+        var cutoff = DateTime.UtcNow - ActivityRetention;
+        foreach (var file in Directory.EnumerateFiles(_logsFolder, "activity-*.jsonl"))
+        {
+            try
+            {
+                if (File.GetLastWriteTimeUtc(file) < cutoff) File.Delete(file);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Could not delete expired activity file {File}.", Path.GetFileName(file));
+            }
+        }
+    }
+
     public Task StartAsync(CancellationToken cancellationToken)
     {
+        PruneExpiredActivityFiles();
         LoadRecentFilesIntoMemory();
         _cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         _writerTask = Task.Run(() => ProcessWriteQueueAsync(_cts.Token), CancellationToken.None);
@@ -141,14 +166,15 @@ public sealed class UserActivityService : IUserActivityService, IHostedService, 
 
     public async Task StopAsync(CancellationToken cancellationToken)
     {
+        // P0-09 (SEC-LOG-02): drain first, cancel last, so queued events reach disk on shutdown.
         _writeChannel.Writer.TryComplete();
+        if (_writerTask != null)
+        {
+            try { await _writerTask.WaitAsync(TimeSpan.FromSeconds(10), cancellationToken); } catch { }
+        }
         if (_cts != null)
         {
             try { _cts.Cancel(); } catch { }
-        }
-        if (_writerTask != null)
-        {
-            try { await _writerTask.WaitAsync(TimeSpan.FromSeconds(3), cancellationToken); } catch { }
         }
     }
 
@@ -360,6 +386,7 @@ public sealed class UserActivityService : IUserActivityService, IHostedService, 
                 {
                     await FlushBatchToDiskAsync(batch, ct);
                     batch.Clear();
+                    _consecutiveFailures = 0;
                 }
             }
             catch (OperationCanceledException)
@@ -368,8 +395,18 @@ public sealed class UserActivityService : IUserActivityService, IHostedService, 
             }
             catch (Exception ex)
             {
-                _logger.LogWarning(ex, "Failed to write user activity batch to disk.");
-                batch.Clear();
+                // Keep the batch and retry (it is flushed with the next write); only a
+                // persistently failing batch is dropped, and that is logged.
+                if (++_consecutiveFailures >= 5)
+                {
+                    _logger.LogError(ex, "Dropping {Count} user activity events after repeated write failures.", batch.Count);
+                    batch.Clear();
+                    _consecutiveFailures = 0;
+                }
+                else
+                {
+                    _logger.LogWarning(ex, "Failed to write user activity batch to disk; will retry.");
+                }
                 await Task.Delay(1000, ct);
             }
         }
@@ -385,8 +422,11 @@ public sealed class UserActivityService : IUserActivityService, IHostedService, 
         }
     }
 
+    private int _consecutiveFailures;
+
     private async Task FlushBatchToDiskAsync(List<UserActivityEvent> batch, CancellationToken ct)
     {
+        PruneExpiredActivityFiles();
         var groupedByDay = batch.GroupBy(e => e.TimestampUtc.UtcDateTime.ToString("yyyy-MM-dd"));
         foreach (var dayGroup in groupedByDay)
         {

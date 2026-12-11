@@ -395,6 +395,45 @@ public sealed class TelegramBirthdayBotService : BackgroundService, ITelegramBir
         }
     }
 
+    // P0-05 (SEC-PRIV-03): the bot sends staff personal data to an external service, so
+    // self-authorisation by PIN requires a strong PIN (>= 12 chars), is attempt-limited per
+    // chat, and compares in constant time. A weaker PIN disables self-authorisation: the
+    // chat waits as "pending" for an administrator's approval instead.
+    internal const int MinimumPinLength = 12;
+    private const int MaxPinAttemptsPerWindow = 5;
+    private static readonly TimeSpan PinAttemptWindow = TimeSpan.FromHours(1);
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<long, (int Count, DateTimeOffset WindowStart)> _pinAttempts = new();
+
+    internal bool PinAuthorizationAllowed(long chatId, string pinCandidate)
+    {
+        var configured = _config.AccessPin?.Trim() ?? string.Empty;
+        if (configured.Length < MinimumPinLength)
+        {
+            return false;
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var state = _pinAttempts.AddOrUpdate(
+            chatId,
+            _ => (1, now),
+            (_, current) => now - current.WindowStart > PinAttemptWindow ? (1, now) : (current.Count + 1, current.WindowStart));
+        if (state.Count > MaxPinAttemptsPerWindow)
+        {
+            _logger.LogWarning("Telegram PIN attempts exceeded for chat {ChatId}; further attempts ignored for this window.", chatId);
+            return false;
+        }
+
+        var matches = System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(
+            System.Text.Encoding.UTF8.GetBytes(pinCandidate ?? string.Empty),
+            System.Text.Encoding.UTF8.GetBytes(configured));
+        if (matches)
+        {
+            _pinAttempts.TryRemove(chatId, out _);
+        }
+
+        return matches;
+    }
+
     private bool IsChatAuthorized(long chatId)
     {
         if (_config.AllowAllUsers) return true;
@@ -478,8 +517,7 @@ public sealed class TelegramBirthdayBotService : BackgroundService, ITelegramBir
                 ? text["/auth".Length..].Trim()
                 : text;
 
-            if (!string.IsNullOrWhiteSpace(_config.AccessPin) &&
-                string.Equals(pinCandidate, _config.AccessPin.Trim(), StringComparison.Ordinal))
+            if (PinAuthorizationAllowed(chatId, pinCandidate))
             {
                 await RegisterOrAuthorizeChatAsync(chatId, chatTitle, username, authorizeNow: true);
                 await SendTextMessageAsync(

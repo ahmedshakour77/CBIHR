@@ -61,7 +61,8 @@ public sealed class EmployeeBalanceTransaction
     /// <summary>
     /// مفتاح عدم التكرار (Idempotency Key) لمنع تكرار الحركة عند محاولات الإرسال المتعددة
     /// </summary>
-    [NotMapped]
+    // P0-11 (SEC-BIZ-05): persisted, with a filtered unique index (EmployeeId, IdempotencyKey),
+    // so a double submission records the movement once. Previously [NotMapped].
     [MaxLength(128)]
     public string? IdempotencyKey { get; set; }
 

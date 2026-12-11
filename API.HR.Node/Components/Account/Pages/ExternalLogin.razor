@@ -123,7 +123,7 @@
 
             if (!isAllowed)
             {
-                Logger.LogWarning("Unauthorized login attempt by non-whitelisted email {Email} / phone {Phone}", email, phoneNumber);
+                Logger.LogWarning("Unauthorized login attempt by non-whitelisted email {Email} / phone {Phone}", API.HR.Node.Services.Logging.LogSanitizer.MaskEmail(email), API.HR.Node.Services.Logging.LogSanitizer.MaskTail(phoneNumber));
                 RedirectManager.RedirectToWithStatus("Account/Login", "عذراً، هذا البريد الإلكتروني أو رقم الهاتف غير مصرح له بالدخول للنظام (غير مدرج في القائمة البيضاء Whitelist). يرجى مراجعة إدارة الموارد البشرية.", HttpContext);
                 return;
             }
@@ -150,7 +150,7 @@
                 if (!linkRes.IsValid)
                 {
                     await SignInManager.SignOutAsync();
-                    Logger.LogWarning("Microsoft login refused for {Email}: not linked to employee record.", email);
+                    Logger.LogWarning("Microsoft login refused for {Email}: not linked to employee record.", API.HR.Node.Services.Logging.LogSanitizer.MaskEmail(email));
                     RedirectManager.RedirectToWithStatus("Account/Login", linkRes.FailureReason ?? "هذا الحساب غير مرتبط بسجل موظف في نظام الموارد البشرية. يرجى مراجعة إدارة الموارد البشرية.", HttpContext);
                     return;
                 }
@@ -176,7 +176,7 @@
             var linkRes = await UserEmployeeService.ValidateOrRepairUserEmployeeLinkAsync(existingUser);
             if (!linkRes.IsValid)
             {
-                Logger.LogWarning("Microsoft login refused for existing user {Email}: not linked to employee record.", email);
+                Logger.LogWarning("Microsoft login refused for existing user {Email}: not linked to employee record.", API.HR.Node.Services.Logging.LogSanitizer.MaskEmail(email));
                 RedirectManager.RedirectToWithStatus("Account/Login", linkRes.FailureReason ?? "هذا الحساب غير مرتبط بسجل موظف في نظام الموارد البشرية. يرجى مراجعة إدارة الموارد البشرية.", HttpContext);
                 return;
             }
@@ -208,7 +208,7 @@
 
         if (candidateEmpIds.Count != 1 || !await DbContext.Employees.AnyAsync(e => e.EmployeeID == candidateEmpIds[0]))
         {
-            Logger.LogWarning("Refused auto-creation for Microsoft user {Email}: no unique matching employee record.", email);
+            Logger.LogWarning("Refused auto-creation for Microsoft user {Email}: no unique matching employee record.", API.HR.Node.Services.Logging.LogSanitizer.MaskEmail(email));
             RedirectManager.RedirectToWithStatus("Account/Login", "عذراً، هذا البريد الإلكتروني غير مرتبط بأي سجل موظف في نظام الموارد البشرية. لا يمكن إنشاء حساب لمستخدم غير مسجل كموظف.", HttpContext);
             return;
         }
@@ -233,7 +233,7 @@
             await UserManager.AddLoginAsync(newUser, externalLoginInfo);
             await SignInManager.SignInAsync(newUser, isPersistent: false, externalLoginInfo.LoginProvider);
             Logger.LogInformation("Auto-created user {Email} linked to EmployeeID {EmployeeID} via {Provider}",
-                email, matchedEmployeeId, externalLoginInfo.LoginProvider);
+                API.HR.Node.Services.Logging.LogSanitizer.MaskEmail(email), matchedEmployeeId, externalLoginInfo.LoginProvider);
             await RedirectUserAsync(newUser);
             return;
         }

@@ -60,7 +60,7 @@ public static class ExcelImportEndpoints
             }
             catch (Exception ex)
             {
-                return Results.BadRequest(new { message = ex.Message });
+                return Results.BadRequest(new { message = SafeErrorMessage.For(ex) });
             }
         })
         .DisableAntiforgery()
@@ -119,7 +119,7 @@ public static class ExcelImportEndpoints
             }
             catch (Exception ex)
             {
-                return Results.BadRequest(new { message = ex.Message });
+                return Results.BadRequest(new { message = SafeErrorMessage.For(ex) });
             }
         })
         .DisableAntiforgery()
@@ -178,7 +178,7 @@ public static class ExcelImportEndpoints
             }
             catch (Exception ex)
             {
-                return Results.BadRequest(new { message = ex.Message });
+                return Results.BadRequest(new { message = SafeErrorMessage.For(ex) });
             }
         })
         .DisableAntiforgery()
@@ -198,7 +198,7 @@ public static class ExcelImportEndpoints
             }
             catch (Exception ex)
             {
-                return Results.BadRequest(new { message = ex.Message });
+                return Results.BadRequest(new { message = SafeErrorMessage.For(ex) });
             }
         })
         .WithName("ImportPenaltiesFromJson")
@@ -522,7 +522,7 @@ public static class ExcelImportEndpoints
             catch (Exception ex)
             {
                 return Results.Problem(
-                    detail: ex.Message,
+                    detail: SafeErrorMessage.For(ex),
                     title: "حدث خطأ أثناء حفظ العناوين الوظيفية المستوردة",
                     statusCode: StatusCodes.Status500InternalServerError);
             }
@@ -587,7 +587,7 @@ public static class ExcelImportEndpoints
             catch (Exception ex)
             {
                 return Results.Problem(
-                    detail: ex.Message,
+                    detail: SafeErrorMessage.For(ex),
                     title: "حدث خطأ أثناء حفظ تواريخ العلاوة السنوية المستوردة",
                     statusCode: StatusCodes.Status500InternalServerError);
             }

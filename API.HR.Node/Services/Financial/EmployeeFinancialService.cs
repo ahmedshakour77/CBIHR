@@ -167,28 +167,16 @@ public sealed class EmployeeFinancialService : IEmployeeFinancialService
             throw new ArgumentException("قيمة المبلغ يجب أن تكون موجبة.", nameof(amount));
         }
 
-        // 1. Idempotency Check (in-memory / reference fallback since IdempotencyKey is not mapped to DB schema)
-        if (!string.IsNullOrWhiteSpace(idempotencyKey) && !string.IsNullOrWhiteSpace(referenceNumber))
+        // 1. Idempotency (P0-11): the key is persisted under a unique index, so a repeated
+        // submission returns the original movement instead of recording it twice.
+        if (!string.IsNullOrWhiteSpace(idempotencyKey))
         {
-            var existingTx = await _db.EmployeeBalanceTransactions
-                .AsNoTracking()
-                .FirstOrDefaultAsync(t => t.EmployeeId == employeeId && t.ReferenceNumber == referenceNumber && t.Amount == amount && t.TransactionType == type, ct);
-            if (existingTx != null)
+            idempotencyKey = idempotencyKey.Trim();
+            var existing = await FindByIdempotencyKeyAsync(employeeId, idempotencyKey, ct);
+            if (existing is not null)
             {
-                _logger.LogInformation("Returning existing transaction {TransactionId} for reference '{Ref}'", existingTx.Id, referenceNumber);
-                return new EmployeeBalanceTransactionDto(
-                    existingTx.Id,
-                    existingTx.EmployeeFinancialAccountId,
-                    existingTx.EmployeeId,
-                    existingTx.TransactionType,
-                    existingTx.Amount,
-                    existingTx.BalanceBefore,
-                    existingTx.BalanceAfter,
-                    existingTx.TransactionDate,
-                    existingTx.Description,
-                    existingTx.ReferenceNumber,
-                    existingTx.CreatedBy,
-                    existingTx.CreatedAt);
+                _logger.LogInformation("Idempotent replay: returning existing transaction {TransactionId} for employee #{EmployeeId}", existing.Id, employeeId);
+                return existing;
             }
         }
 
@@ -283,6 +271,39 @@ public sealed class EmployeeFinancialService : IEmployeeFinancialService
             _logger.LogWarning(ex, "Financial balance concurrency conflict on Employee #{EmployeeId}", employeeId);
             throw new InvalidOperationException("FINANCIAL_CONCURRENCY_CONFLICT: حدث تعارض تزامني أثناء تحديث الرصيد المالي للموظف. يرجى إعادة المحاولة.", ex);
         }
+        catch (DbUpdateException ex) when (!string.IsNullOrWhiteSpace(idempotencyKey))
+        {
+            // A concurrent request with the same key won the unique index: return its result.
+            await dbTx.RollbackAsync(ct);
+            _db.ChangeTracker.Clear();
+            var existing = await FindByIdempotencyKeyAsync(employeeId, idempotencyKey, ct);
+            if (existing is not null)
+            {
+                return existing;
+            }
+            throw new InvalidOperationException("FINANCIAL_WRITE_FAILED: تعذر تسجيل الحركة المالية.", ex);
+        }
+    }
+
+    private async Task<EmployeeBalanceTransactionDto?> FindByIdempotencyKeyAsync(int employeeId, string idempotencyKey, CancellationToken ct)
+    {
+        return await _db.EmployeeBalanceTransactions
+            .AsNoTracking()
+            .Where(t => t.EmployeeId == employeeId && t.IdempotencyKey == idempotencyKey)
+            .Select(t => new EmployeeBalanceTransactionDto(
+                t.Id,
+                t.EmployeeFinancialAccountId,
+                t.EmployeeId,
+                t.TransactionType,
+                t.Amount,
+                t.BalanceBefore,
+                t.BalanceAfter,
+                t.TransactionDate,
+                t.Description,
+                t.ReferenceNumber,
+                t.CreatedBy,
+                t.CreatedAt))
+            .FirstOrDefaultAsync(ct);
     }
 
     public async Task<IReadOnlyList<EmployeeBalanceTransactionDto>> GetTransactionsAsync(int employeeId, int take = 100, CancellationToken ct = default)

@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using API.HR.Node.Data;
 using API.HR.Node.Security;
 using API.HR.Node.Services.IdentityDocuments;
+using API.HR.Node.Services.Security;
 using API.HR.Node.Services.Storage;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
@@ -318,12 +319,13 @@ public static class EmployeeDocumentsEndpoints
         UserManager<ApplicationUser> userManager,
         ApplicationDbContext db,
         IFileStorageService storage,
+        IDocumentImageIntake intake,
         CancellationToken ct)
     {
-        var targetEmpId = await ResolveTargetEmployeeIdAsync(req.EmployeeID, principal, userManager);
-        if (string.IsNullOrWhiteSpace(targetEmpId))
+        var (targetEmpId, targetError) = await ResolveTargetEmployeeIdAsync(req.EmployeeID, principal, userManager, Permissions.PassportsEdit);
+        if (targetError is not null || string.IsNullOrWhiteSpace(targetEmpId))
         {
-            return Results.BadRequest(new { message = "الرقم الوظيفي للموظف مطلوب أو غير صالح." });
+            return targetError ?? Results.BadRequest(new { message = "الرقم الوظيفي للموظف مطلوب أو غير صالح." });
         }
 
         var employee = await db.Employees.FirstOrDefaultAsync(e => e.EmployeeID == targetEmpId, ct);
@@ -335,6 +337,12 @@ public static class EmployeeDocumentsEndpoints
         if (string.IsNullOrWhiteSpace(req.PassportNumber))
         {
             return Results.BadRequest(new { message = "رقم جواز السفر حقل إلزامي." });
+        }
+
+        // P0-08 (SEC-FILE-02): strict format (the value was previously part of a storage path).
+        if (!System.Text.RegularExpressions.Regex.IsMatch(req.PassportNumber.Trim(), "^[A-Za-z0-9]{5,20}$"))
+        {
+            return Results.BadRequest(new { message = "رقم جواز السفر يجب أن يتكون من حروف وأرقام لاتينية فقط (5-20 خانة)." });
         }
 
         // Look for existing active passport for this employee
@@ -370,22 +378,31 @@ public static class EmployeeDocumentsEndpoints
         passport.RawMrz = req.RawMrz?.Trim();
         passport.Notes = req.Notes?.Trim();
 
-        // Save Bio Page Image if provided
-        if (!string.IsNullOrWhiteSpace(req.PassportImageBase64))
+        // P0-08 (SEC-FILE-01/02): images are scanned, validated and re-encoded (metadata
+        // stripped) before storage; keys are server-generated (no client text in paths).
+        try
         {
-            var key = $"passports/{employee.EmployeeID}/passport_{passport.PassportNumber}_{DateTime.UtcNow.Ticks}.jpg";
-            passport.PassportImageKey = await SaveBase64ImageAsync(req.PassportImageBase64, key, storage, ct);
-            passport.PassportImageFileName = $"passport_{passport.PassportNumber}.jpg";
-            passport.PassportImageContentType = "image/jpeg";
-        }
+            // Save Bio Page Image if provided
+            if (!string.IsNullOrWhiteSpace(req.PassportImageBase64))
+            {
+                var stored = await intake.SaveAsync(req.PassportImageBase64, DocumentKey("passports", employee.EmployeeID, "passport"), ct);
+                passport.PassportImageKey = stored.StorageKey;
+                passport.PassportImageFileName = $"passport{stored.Extension}";
+                passport.PassportImageContentType = stored.ContentType;
+            }
 
-        // Save Biometric Chip Photo if provided
-        if (!string.IsNullOrWhiteSpace(req.BiometricPhotoBase64))
+            // Save Biometric Chip Photo if provided
+            if (!string.IsNullOrWhiteSpace(req.BiometricPhotoBase64))
+            {
+                var stored = await intake.SaveAsync(req.BiometricPhotoBase64, DocumentKey("passports", employee.EmployeeID, "bio"), ct);
+                passport.BiometricPhotoKey = stored.StorageKey;
+                passport.BiometricPhotoFileName = $"passport_bio{stored.Extension}";
+                passport.BiometricPhotoContentType = stored.ContentType;
+            }
+        }
+        catch (DocumentImageRejectedException ex)
         {
-            var key = $"passports/{employee.EmployeeID}/bio_{passport.PassportNumber}_{DateTime.UtcNow.Ticks}.jpg";
-            passport.BiometricPhotoKey = await SaveBase64ImageAsync(req.BiometricPhotoBase64, key, storage, ct);
-            passport.BiometricPhotoFileName = $"passport_bio_{passport.PassportNumber}.jpg";
-            passport.BiometricPhotoContentType = "image/jpeg";
+            return Results.BadRequest(new { message = ex.Message });
         }
 
         await db.SaveChangesAsync(ct);
@@ -408,12 +425,13 @@ public static class EmployeeDocumentsEndpoints
         UserManager<ApplicationUser> userManager,
         ApplicationDbContext db,
         IFileStorageService storage,
+        IDocumentImageIntake intake,
         CancellationToken ct)
     {
-        var targetEmpId = await ResolveTargetEmployeeIdAsync(req.EmployeeID, principal, userManager);
-        if (string.IsNullOrWhiteSpace(targetEmpId))
+        var (targetEmpId, targetError) = await ResolveTargetEmployeeIdAsync(req.EmployeeID, principal, userManager, Permissions.ResidencesEdit);
+        if (targetError is not null || string.IsNullOrWhiteSpace(targetEmpId))
         {
-            return Results.BadRequest(new { message = "الرقم الوظيفي للموظف مطلوب أو غير صالح." });
+            return targetError ?? Results.BadRequest(new { message = "الرقم الوظيفي للموظف مطلوب أو غير صالح." });
         }
 
         var employee = await db.Employees.FirstOrDefaultAsync(e => e.EmployeeID == targetEmpId, ct);
@@ -459,22 +477,30 @@ public static class EmployeeDocumentsEndpoints
                 ? $"https://www.google.com/maps?q={req.Latitude.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)},{req.Longitude.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)}"
                 : null);
 
-        // Save card front image if provided
-        if (!string.IsNullOrWhiteSpace(req.CardFrontBase64))
+        // P0-08: scanned, validated, re-encoded; server-generated keys.
+        try
         {
-            var key = $"residence/{employee.EmployeeID}/front_{DateTime.UtcNow.Ticks}.jpg";
-            residence.CardFrontKey = await SaveBase64ImageAsync(req.CardFrontBase64, key, storage, ct);
-            residence.CardFrontFileName = $"residence_front_{employee.EmployeeID}.jpg";
-            residence.CardFrontContentType = "image/jpeg";
-        }
+            // Save card front image if provided
+            if (!string.IsNullOrWhiteSpace(req.CardFrontBase64))
+            {
+                var stored = await intake.SaveAsync(req.CardFrontBase64, DocumentKey("residence", employee.EmployeeID, "front"), ct);
+                residence.CardFrontKey = stored.StorageKey;
+                residence.CardFrontFileName = $"residence_front{stored.Extension}";
+                residence.CardFrontContentType = stored.ContentType;
+            }
 
-        // Save card back image if provided
-        if (!string.IsNullOrWhiteSpace(req.CardBackBase64))
+            // Save card back image if provided
+            if (!string.IsNullOrWhiteSpace(req.CardBackBase64))
+            {
+                var stored = await intake.SaveAsync(req.CardBackBase64, DocumentKey("residence", employee.EmployeeID, "back"), ct);
+                residence.CardBackKey = stored.StorageKey;
+                residence.CardBackFileName = $"residence_back{stored.Extension}";
+                residence.CardBackContentType = stored.ContentType;
+            }
+        }
+        catch (DocumentImageRejectedException ex)
         {
-            var key = $"residence/{employee.EmployeeID}/back_{DateTime.UtcNow.Ticks}.jpg";
-            residence.CardBackKey = await SaveBase64ImageAsync(req.CardBackBase64, key, storage, ct);
-            residence.CardBackFileName = $"residence_back_{employee.EmployeeID}.jpg";
-            residence.CardBackContentType = "image/jpeg";
+            return Results.BadRequest(new { message = ex.Message });
         }
 
         residence.UpdatedAt = DateTime.UtcNow;
@@ -500,10 +526,10 @@ public static class EmployeeDocumentsEndpoints
         ApplicationDbContext db,
         CancellationToken ct)
     {
-        var targetEmpId = await ResolveTargetEmployeeIdAsync(req.EmployeeID, principal, userManager);
-        if (string.IsNullOrWhiteSpace(targetEmpId))
+        var (targetEmpId, targetError) = await ResolveTargetEmployeeIdAsync(req.EmployeeID, principal, userManager, Permissions.NationalCardsEdit);
+        if (targetError is not null || string.IsNullOrWhiteSpace(targetEmpId))
         {
-            return Results.BadRequest(new { message = "الرقم الوظيفي للموظف مطلوب أو غير صالح." });
+            return targetError ?? Results.BadRequest(new { message = "الرقم الوظيفي للموظف مطلوب أو غير صالح." });
         }
 
         var employee = await db.Employees.FirstOrDefaultAsync(e => e.EmployeeID == targetEmpId, ct);
@@ -548,22 +574,29 @@ public static class EmployeeDocumentsEndpoints
 
     #region Helper Methods
 
-    private static async Task<string?> ResolveTargetEmployeeIdAsync(
+    /// <summary>
+    /// P0-03 (SEC-AUTHZ-02): writing another employee's identity document needs the
+    /// document type's Edit permission. Previously any employee passed the
+    /// "staff" check and could overwrite anyone's passport / residence / card.
+    /// Returns the target id, or an error result to return to the caller.
+    /// </summary>
+    private static async Task<(string? TargetEmployeeId, IResult? Error)> ResolveTargetEmployeeIdAsync(
         string? requestedEmployeeId,
         ClaimsPrincipal principal,
-        UserManager<ApplicationUser> userManager)
+        UserManager<ApplicationUser> userManager,
+        string editPermission)
     {
         var currentEmpId = await GetCurrentEmployeeIdAsync(principal, userManager);
-        var isStaff = StaffRoles.IsStaff(principal);
+        var decision = RecordAccess.ResolveTarget(principal, currentEmpId, requestedEmployeeId, editPermission);
 
-        // If not staff, force self-service (can only update their own documents)
-        if (!isStaff)
+        return decision.Outcome switch
         {
-            return currentEmpId;
-        }
-
-        // If staff and an explicit employeeID was sent, use it; otherwise fallback to self
-        return !string.IsNullOrWhiteSpace(requestedEmployeeId) ? requestedEmployeeId.Trim() : currentEmpId;
+            RecordAccess.Outcome.Allowed => (decision.TargetEmployeeId, null),
+            RecordAccess.Outcome.Forbidden => (null, Results.Json(
+                new { message = "غير مصرح لك بتعديل وثائق موظف آخر." },
+                statusCode: StatusCodes.Status403Forbidden)),
+            _ => (null, Results.BadRequest(new { message = "الرقم الوظيفي للموظف مطلوب أو غير صالح." }))
+        };
     }
 
     private static async Task<string?> GetCurrentEmployeeIdAsync(
@@ -577,22 +610,13 @@ public static class EmployeeDocumentsEndpoints
         return user?.EmployeeID;
     }
 
-    private static async Task<string> SaveBase64ImageAsync(
-        string base64Data,
-        string storageKey,
-        IFileStorageService storage,
-        CancellationToken ct)
+    /// <summary>Server-generated storage key prefix (no client text, no extension).</summary>
+    internal static string DocumentKey(string area, string employeeId, string kind)
     {
-        var cleanBase64 = base64Data.Trim();
-        var match = Regex.Match(cleanBase64, @"data:image\/[a-zA-Z]+;base64,(?<data>.+)");
-        if (match.Success)
-        {
-            cleanBase64 = match.Groups["data"].Value;
-        }
-
-        var bytes = Convert.FromBase64String(cleanBase64);
-        using var memoryStream = new MemoryStream(bytes);
-        return await storage.SaveAsync(memoryStream, storageKey, ct);
+        // Employee numbers come from the database; anything outside [A-Za-z0-9_-] is
+        // replaced so the key can never contain separators or dots.
+        var safeEmployee = System.Text.RegularExpressions.Regex.Replace(employeeId ?? "unknown", "[^A-Za-z0-9_-]", "_");
+        return $"{area}/{safeEmployee}/{kind}_{Guid.NewGuid():N}";
     }
 
     #endregion

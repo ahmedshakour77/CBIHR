@@ -10,7 +10,8 @@ namespace API.HR.Node.Services.IdentityDocuments;
 public sealed class NationalCardService(
     ApplicationDbContext db,
     IFileStorageService storage,
-    ILogger<NationalCardService> logger) : INationalCardService
+    ILogger<NationalCardService> logger,
+    API.HR.Node.Services.Security.IDocumentImageIntake imageIntake) : INationalCardService
 {
     public async Task<NationalCardResponseDto> RegisterOrUpdateAsync(
         int employeeId,
@@ -59,26 +60,17 @@ public sealed class NationalCardService(
 
         if (!string.IsNullOrWhiteSpace(bioPhoto))
         {
-            card.BiometricPhotoPath = await SaveBase64ImageAsync(
-                bioPhoto,
-                $"documents/national-cards/{employeeId}/dg2_face_{timestamp}.jpg",
-                cancellationToken);
+            card.BiometricPhotoPath = (await imageIntake.SaveAsync(bioPhoto, $"documents/national-cards/{employeeId}/dg2_face_{timestamp}_{Guid.NewGuid():N}", cancellationToken, allowChipJpeg2000: true)).StorageKey;
         }
 
         if (!string.IsNullOrWhiteSpace(request.FrontImageBase64))
         {
-            card.FrontImagePath = await SaveBase64ImageAsync(
-                request.FrontImageBase64,
-                $"documents/national-cards/{employeeId}/front_{timestamp}.jpg",
-                cancellationToken);
+            card.FrontImagePath = (await imageIntake.SaveAsync(request.FrontImageBase64, $"documents/national-cards/{employeeId}/front_{timestamp}_{Guid.NewGuid():N}", cancellationToken)).StorageKey;
         }
 
         if (!string.IsNullOrWhiteSpace(request.BackImageBase64))
         {
-            card.BackImagePath = await SaveBase64ImageAsync(
-                request.BackImageBase64,
-                $"documents/national-cards/{employeeId}/back_{timestamp}.jpg",
-                cancellationToken);
+            card.BackImagePath = (await imageIntake.SaveAsync(request.BackImageBase64, $"documents/national-cards/{employeeId}/back_{timestamp}_{Guid.NewGuid():N}", cancellationToken)).StorageKey;
         }
 
         // 3. بيانات التحقق الأمني ونزاهة المستند
@@ -107,7 +99,7 @@ public sealed class NationalCardService(
         }
 
         await db.SaveChangesAsync(cancellationToken);
-        logger.LogInformation("National Card registered/updated successfully for EmployeeId {EmployeeId}, Doc: {DocumentNumber}", employeeId, card.DocumentNumber);
+        logger.LogInformation("National Card registered/updated successfully for EmployeeId {EmployeeId}, Doc: {DocumentNumber}", employeeId, API.HR.Node.Services.Logging.LogSanitizer.MaskTail(card.DocumentNumber));
 
         return MapToDto(card, employee);
     }
@@ -168,6 +160,7 @@ public sealed class NationalCardService(
 
         var contentType = path.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ? "image/png"
             : path.EndsWith(".webp", StringComparison.OrdinalIgnoreCase) ? "image/webp"
+            : path.EndsWith(".jp2", StringComparison.OrdinalIgnoreCase) ? "image/jp2"
             : "image/jpeg";
 
         return (stream, contentType);
@@ -254,20 +247,6 @@ public sealed class NationalCardService(
     // ==========================================
     // دوال مساعدة خاصة (Private Helpers)
     // ==========================================
-
-    private async Task<string> SaveBase64ImageAsync(string base64Data, string storageKey, CancellationToken ct)
-    {
-        var cleanBase64 = base64Data.Trim();
-        var match = Regex.Match(cleanBase64, @"data:image\/[a-zA-Z]+;base64,(?<data>.+)");
-        if (match.Success)
-        {
-            cleanBase64 = match.Groups["data"].Value;
-        }
-
-        var bytes = Convert.FromBase64String(cleanBase64);
-        using var memoryStream = new MemoryStream(bytes);
-        return await storage.SaveAsync(memoryStream, storageKey, ct);
-    }
 
     private static NationalCardResponseDto MapToDto(EmployeeNationalCard card, Employee employee)
     {

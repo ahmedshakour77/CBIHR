@@ -132,7 +132,7 @@ public sealed class UserEmployeeService : IUserEmployeeService
         else if (candidateEmployeeIds.Count > 1)
         {
             _logger.LogWarning("Multiple employee records match email '{Email}' for user '{UserName}'. Cannot guess linkage.",
-                user.Email, user.UserName);
+                API.HR.Node.Services.Logging.LogSanitizer.MaskEmail(user.Email), user.UserName);
 
             return new EmployeeLinkValidationResult(
                 IsValid: false,
@@ -384,7 +384,20 @@ public sealed class UserEmployeeService : IUserEmployeeService
             }
 
             revokedDevicesCount = activeDevices.Count;
-            if (revokedDevicesCount > 0)
+
+            // P0-04: end every API session (refresh token family) of the user immediately.
+            // Access tokens bound to these sessions are refused on their next request.
+            var openTokens = await _dbContext.UserRefreshTokens
+                .Where(t => t.UserId == user.Id && t.RevokedAt == null)
+                .ToListAsync(ct);
+            foreach (var token in openTokens)
+            {
+                token.RevokedAt = now;
+                token.RevocationReason = "ForceLogout";
+                token.ConcurrencyStamp = Guid.NewGuid();
+            }
+
+            if (revokedDevicesCount > 0 || openTokens.Count > 0)
             {
                 await _dbContext.SaveChangesAsync(ct);
             }

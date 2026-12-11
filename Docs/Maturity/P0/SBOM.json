@@ -1,0 +1,3391 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.7",
+  "serialNumber": "urn:uuid:75e3fac9-bb51-4bf8-b041-c4d9e2d4ee72",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-12-11T14:45:25Z",
+    "tools": {
+      "components": [
+        {
+          "type": "application",
+          "authors": [
+            {
+              "name": "CycloneDX"
+            }
+          ],
+          "name": "CycloneDX module for .NET",
+          "version": "6.3.2.0",
+          "externalReferences": [
+            {
+              "url": "https://github.com/CycloneDX/cyclonedx-dotnet",
+              "type": "website"
+            }
+          ]
+        }
+      ]
+    },
+    "component": {
+      "type": "application",
+      "bom-ref": "API.HR.Node@0.0.0",
+      "name": "API.HR.Node",
+      "version": "0.0.0"
+    }
+  },
+  "components": [
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/ClosedXML@0.105.1",
+      "authors": [
+        {
+          "name": "Jan Havl\u00ED\u010Dek, Francois Botha, Aleksei Pankratev, Manuel de Leon, Amir Ghezelbash"
+        }
+      ],
+      "name": "ClosedXML",
+      "version": "0.105.1",
+      "description": "See release notes https://github.com/ClosedXML/ClosedXML/releases/tag/0.105.1 ClosedXML is a .NET library for reading, manipulating and writing Excel 2007\u002B (.xlsx, .xlsm) files. It aims to provide an intuitive and user-friendly interface to dealing with the underlying OpenXML API.",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "2EA13F76207E73888B6BEF8EABF6E2C9DDD9D053C3F4F34295D8402841325416DC32EBD9C712D39B6604589161B2681A5993495E2DE3FD05B73D05DE9DEF12AE"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "purl": "pkg:nuget/ClosedXML@0.105.1",
+      "externalReferences": [
+        {
+          "url": "https://github.com/ClosedXML/ClosedXML",
+          "type": "website"
+        },
+        {
+          "url": "https://github.com/ClosedXML/ClosedXML",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/ClosedXML.Parser@2.0.0",
+      "authors": [
+        {
+          "name": "Jan Havl\u00ED\u010Dek"
+        }
+      ],
+      "name": "ClosedXML.Parser",
+      "version": "2.0.0",
+      "description": "A lexer and parser of Excel formulas with focus on performance. Its goal is to create\n      an abstract syntax tree from a formula text to enable formula evaluation.",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "2C101827313F68921BE3B1B0ACB71CD93D559230411A8F8A1B549D2F8BCD885D90B65E0980D595F36A7EDB4C36C745D69D23C4511C8027C94FEF4F3D6B2C6175"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "purl": "pkg:nuget/ClosedXML.Parser@2.0.0",
+      "externalReferences": [
+        {
+          "url": "https://github.com/ClosedXML/ClosedXML.Parser",
+          "type": "website"
+        },
+        {
+          "url": "https://github.com/ClosedXML/ClosedXML.Parser",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/DocumentFormat.OpenXml@3.1.1",
+      "authors": [
+        {
+          "name": "Microsoft"
+        }
+      ],
+      "name": "DocumentFormat.OpenXml",
+      "version": "3.1.1",
+      "description": "The Open XML SDK provides tools for working with Office Word, Excel, and PowerPoint documents. It supports scenarios such as:\n\n- High-performance generation of word-processing documents, spreadsheets, and presentations.\n- Populating content in Word files from an XML data source.\n- Splitting up (shredding) a Word or PowerPoint file into multiple files, and combining multiple Word/PowerPoint files into a single file.\n- Extraction of data from Excel documents.\n- Searching and replacing content in Word/PowerPoint using regular expressions.\n- Updating cached data and embedded spreadsheets for charts in Word/PowerPoint.\n- Document modification, such as removing tracked revisions or removing unacceptable content from documents.",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "6F86FD67FEF251EDE087EC2F9B108FAD2D2E1714E81170A465A1EB877975DEFB976E2C9107B2FECD24F2B8F6892EC71ECD0DAD199CF41A235CA27319065E6B89"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "\u00A9 Microsoft Corporation. All rights reserved.",
+      "purl": "pkg:nuget/DocumentFormat.OpenXml@3.1.1",
+      "externalReferences": [
+        {
+          "url": "https://github.com/dotnet/Open-XML-SDK",
+          "type": "website"
+        },
+        {
+          "url": "https://github.com/dotnet/Open-XML-SDK",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/DocumentFormat.OpenXml.Framework@3.1.1",
+      "authors": [
+        {
+          "name": "Microsoft"
+        }
+      ],
+      "name": "DocumentFormat.OpenXml.Framework",
+      "version": "3.1.1",
+      "description": "The Open XML SDK provides tools for working with Office Word, Excel, and PowerPoint documents. It supports scenarios such as:\n\n- High-performance generation of word-processing documents, spreadsheets, and presentations.\n- Populating content in Word files from an XML data source.\n- Splitting up (shredding) a Word or PowerPoint file into multiple files, and combining multiple Word/PowerPoint files into a single file.\n- Extraction of data from Excel documents.\n- Searching and replacing content in Word/PowerPoint using regular expressions.\n- Updating cached data and embedded spreadsheets for charts in Word/PowerPoint.\n- Document modification, such as removing tracked revisions or removing unacceptable content from documents.",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "1A00B46A1BD8271A5B72233DEBC004B6FFDA859890EFE403ABE6AA5BE385EAA0571EC277CEC38D22AFCBA1B8EC82428980B98745D02486095007B19CC4000CBF"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "\u00A9 Microsoft Corporation. All rights reserved.",
+      "purl": "pkg:nuget/DocumentFormat.OpenXml.Framework@3.1.1",
+      "externalReferences": [
+        {
+          "url": "https://github.com/dotnet/Open-XML-SDK",
+          "type": "website"
+        },
+        {
+          "url": "https://github.com/dotnet/Open-XML-SDK",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/ExcelNumberFormat@1.1.0",
+      "authors": [
+        {
+          "name": "ExcelNumberFormat developers"
+        }
+      ],
+      "name": "ExcelNumberFormat",
+      "version": "1.1.0",
+      "description": ".NET library to parse ECMA-376 number format strings and format values like Excel and other spreadsheet softwares.",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "05A8D0BC9B8F0ACE98C38873220D7C594DC6B5B5B7CD827083C9D618F25A67C6EFC738546F8D7DA0FD9086843EF047FBDD5A3F74DBD9BD0023B3945801CDFE87"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "purl": "pkg:nuget/ExcelNumberFormat@1.1.0",
+      "externalReferences": [
+        {
+          "url": "https://github.com/andersnm/ExcelNumberFormat",
+          "type": "website"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Fido2@4.3.3",
+      "authors": [
+        {
+          "name": "Fido2"
+        }
+      ],
+      "name": "Fido2",
+      "version": "4.3.3",
+      "description": "FIDO2 .NET library (WebAuthn)",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "E7F8CE9B59BD3F89E292266DDFA885B6538044DC84F111F4E659827C81F8478B3576F7676C217CFFA5FB1A4581F0EA2325F6FDE59123F14AE73253A4155CAA8B"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "purl": "pkg:nuget/Fido2@4.3.3",
+      "externalReferences": [
+        {
+          "url": "https://github.com/passwordless-lib/fido2-net-lib",
+          "type": "website"
+        },
+        {
+          "url": "https://github.com/passwordless-lib/fido2-net-lib",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Fido2.Models@4.3.3",
+      "authors": [
+        {
+          "name": "Fido2.Models"
+        }
+      ],
+      "name": "Fido2.Models",
+      "version": "4.3.3",
+      "description": "FIDO2 .NET library (WebAuthn)",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "9462D672C61FAE33B8B86BC1B1872502728D929C5DD61B670F83975F20EF72C7B1D34505563F548A95B20B6BA3B8F8ED0F67954FC0A75382AC21A333F93F5504"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "purl": "pkg:nuget/Fido2.Models@4.3.3",
+      "externalReferences": [
+        {
+          "url": "https://github.com/passwordless-lib/fido2-net-lib",
+          "type": "website"
+        },
+        {
+          "url": "https://github.com/passwordless-lib/fido2-net-lib",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Humanizer.Core@3.0.10",
+      "authors": [
+        {
+          "name": "Claire Novotny, Mehdi Khalili"
+        }
+      ],
+      "name": "Humanizer.Core",
+      "version": "3.0.10",
+      "description": "Humanizer core package that contains the library and the neutral language (English) resources",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "F3A8D1415BCC2D4EF1C6C747ACAF3B4D2AAEE642F4960E048918EF4C182592BB4BC36E3674C38DE2F4EB15B18AAF60918EA6D3841B88A68745D8C59B08529960"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "Copyright (c) .NET Foundation and Contributors",
+      "purl": "pkg:nuget/Humanizer.Core@3.0.10",
+      "externalReferences": [
+        {
+          "url": "https://github.com/Humanizr/Humanizer",
+          "type": "website"
+        },
+        {
+          "url": "https://github.com/Humanizr/Humanizer",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/libsodium@1.0.20.1",
+      "authors": [
+        {
+          "name": "Frank Denis"
+        }
+      ],
+      "name": "libsodium",
+      "version": "1.0.20.1",
+      "description": "Internal implementation package not meant for direct consumption. Please do not reference directly.",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "BD6A72CA53A8CF54CDE57557DEE09AE2E99CE9D07B68689FE71161ECB8A28ADE5E6558B48AD3D4E281D22C76A34B48E95A9C1E59DB7CBFB93CDC997FB34E0FF1"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "ISC"
+          }
+        }
+      ],
+      "copyright": "\u00A9 2024 Frank Denis",
+      "purl": "pkg:nuget/libsodium@1.0.20.1",
+      "externalReferences": [
+        {
+          "url": "https://libsodium.org/",
+          "type": "website"
+        },
+        {
+          "url": "https://github.com/jedisct1/libsodium.git",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.AspNetCore.App.Internal.Assets@11.0.0",
+      "authors": [
+        {
+          "name": "Microsoft"
+        }
+      ],
+      "name": "Microsoft.AspNetCore.App.Internal.Assets",
+      "version": "11.0.0",
+      "description": "ASP.NET Core static framework assets\n\nThis package was built from the source code at https://github.com/dotnet/dotnet/tree/297acf930fb0f5c07fd4e51d78e521b4ad2e5d1f",
+      "scope": "excluded",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "3922076CB58E64B53D8D2484283B060F7EA91F2A880326DE85A97061D7733B931800C47DC8A1B028658E1733D8BD2FF5E734B762C4EACA025390762CD63360D0"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "\u00A9 Microsoft Corporation. All rights reserved.",
+      "purl": "pkg:nuget/Microsoft.AspNetCore.App.Internal.Assets@11.0.0",
+      "externalReferences": [
+        {
+          "url": "https://asp.net/",
+          "type": "website"
+        },
+        {
+          "url": "https://github.com/dotnet/dotnet",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.AspNetCore.Authentication.MicrosoftAccount@11.0.1",
+      "authors": [
+        {
+          "name": "Microsoft"
+        }
+      ],
+      "name": "Microsoft.AspNetCore.Authentication.MicrosoftAccount",
+      "version": "11.0.1",
+      "description": "ASP.NET Core middleware that enables an application to support the Microsoft Account authentication workflow.\n\nThis package was built from the source code at https://github.com/dotnet/dotnet/tree/d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "15CF9E374C068E4088B547EA246479BCF4A658EB71C52EA11616B63870EB715FC920344921D8C24887850827A6E11B2867EB6385C29A991E2A11DEDA75B12B7D"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "\u00A9 Microsoft Corporation. All rights reserved.",
+      "purl": "pkg:nuget/Microsoft.AspNetCore.Authentication.MicrosoftAccount@11.0.1",
+      "externalReferences": [
+        {
+          "url": "https://asp.net/",
+          "type": "website"
+        },
+        {
+          "url": "https://github.com/dotnet/dotnet",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.AspNetCore.Components.QuickGrid@11.0.1",
+      "authors": [
+        {
+          "name": "Microsoft"
+        }
+      ],
+      "name": "Microsoft.AspNetCore.Components.QuickGrid",
+      "version": "11.0.1",
+      "description": "Provides a simple and convenient data grid component for common grid rendering scenarios and serves as a reference architecture and performance baseline for building data grid components.\n      If you\u0027re using Entity Framework Core for your grid IQueryables, consider using the \u003Ca href=\u0022https://www.nuget.org/packages/Microsoft.AspNetCore.Components.QuickGrid.EntityFrameworkAdapter\u0022\u003EMicrosoft.AspNetCore.Components.QuickGrid.EntityFrameworkAdapter\u003C/a\u003E package.\n    \n\nThis package was built from the source code at https://github.com/dotnet/dotnet/tree/d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "AC9184EF1D066ECDD27C4579D5AF1D7ED19CF06DC5673EDB51E1A77C8D3470BB43DA6C3E134E064F821DE05B23738E0C765756E7AA63486E3EF7529AFFCA07D1"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "\u00A9 Microsoft Corporation. All rights reserved.",
+      "purl": "pkg:nuget/Microsoft.AspNetCore.Components.QuickGrid@11.0.1",
+      "externalReferences": [
+        {
+          "url": "https://asp.net/",
+          "type": "website"
+        },
+        {
+          "url": "https://github.com/dotnet/dotnet",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.AspNetCore.Components.QuickGrid.EntityFrameworkAdapter@11.0.1",
+      "authors": [
+        {
+          "name": "Microsoft"
+        }
+      ],
+      "name": "Microsoft.AspNetCore.Components.QuickGrid.EntityFrameworkAdapter",
+      "version": "11.0.1",
+      "description": "Provides an Entity Framework Core adapter for the \u003Ca href=\u0022https://www.nuget.org/packages/Microsoft.AspNetCore.Components.QuickGrid\u0022\u003EMicrosoft.AspNetCore.Components.QuickGrid\u003C/a\u003E package.\n\nThis package was built from the source code at https://github.com/dotnet/dotnet/tree/d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "31A05A1F0B310B17740C095DAB724C73BDD8606F8ED1A5FB4DF53631A1D025706EF097C435775623E55C2ACC1711B8F8466F30EF450DD0644598172B48F73021"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "\u00A9 Microsoft Corporation. All rights reserved.",
+      "purl": "pkg:nuget/Microsoft.AspNetCore.Components.QuickGrid.EntityFrameworkAdapter@11.0.1",
+      "externalReferences": [
+        {
+          "url": "https://asp.net/",
+          "type": "website"
+        },
+        {
+          "url": "https://github.com/dotnet/dotnet",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.AspNetCore.Diagnostics.EntityFrameworkCore@11.0.1",
+      "authors": [
+        {
+          "name": "Microsoft"
+        }
+      ],
+      "name": "Microsoft.AspNetCore.Diagnostics.EntityFrameworkCore",
+      "version": "11.0.1",
+      "description": "ASP.NET Core middleware for Entity Framework Core error pages. Use this middleware to detect and diagnose errors with Entity Framework Core migrations.\n\nThis package was built from the source code at https://github.com/dotnet/dotnet/tree/d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "BF95AD180BA951AE43C7EF4374C9B263D1B7E623E1C5939E18A66A3C78FE7579EFA9EA22A59B1ACDB080C0CD1134B9C20CAA41348CCB98665630DBDE7DD2826E"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "\u00A9 Microsoft Corporation. All rights reserved.",
+      "purl": "pkg:nuget/Microsoft.AspNetCore.Diagnostics.EntityFrameworkCore@11.0.1",
+      "externalReferences": [
+        {
+          "url": "https://asp.net/",
+          "type": "website"
+        },
+        {
+          "url": "https://github.com/dotnet/dotnet",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.AspNetCore.Identity.EntityFrameworkCore@11.0.1",
+      "authors": [
+        {
+          "name": "Microsoft"
+        }
+      ],
+      "name": "Microsoft.AspNetCore.Identity.EntityFrameworkCore",
+      "version": "11.0.1",
+      "description": "ASP.NET Core Identity provider that uses Entity Framework Core.\n\nThis package was built from the source code at https://github.com/dotnet/dotnet/tree/d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "9BE11AD6CEA63222590980DAB9CA3D098E3186F541A7037F40B3CAE5D26A247B6291DC614438B2683A02FF6654E902082738DD6EFA868C118FEFD45FE16C3D83"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "\u00A9 Microsoft Corporation. All rights reserved.",
+      "purl": "pkg:nuget/Microsoft.AspNetCore.Identity.EntityFrameworkCore@11.0.1",
+      "externalReferences": [
+        {
+          "url": "https://asp.net/",
+          "type": "website"
+        },
+        {
+          "url": "https://github.com/dotnet/dotnet",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.Bcl.Cryptography@11.0.1",
+      "authors": [
+        {
+          "name": "Microsoft"
+        }
+      ],
+      "name": "Microsoft.Bcl.Cryptography",
+      "version": "11.0.1",
+      "description": "Provides support for some cryptographic primitives for .NET Framework and .NET Standard.",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "098234E9522AD979BBE89FD6C60253557C27333A695AB449FF6AF2F37D09EE437256CC5A2F1E9D2FE6466B4291B4B48FD3B50D4BA056F805D851D0C2FF5D520D"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "\u00A9 Microsoft Corporation. All rights reserved.",
+      "purl": "pkg:nuget/Microsoft.Bcl.Cryptography@11.0.1",
+      "externalReferences": [
+        {
+          "url": "https://dot.net/",
+          "type": "website"
+        },
+        {
+          "url": "https://github.com/dotnet/dotnet",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.Bcl.Memory@9.0.14",
+      "authors": [
+        {
+          "name": "Microsoft"
+        }
+      ],
+      "name": "Microsoft.Bcl.Memory",
+      "version": "9.0.14",
+      "description": "Provides Base64Url, Index and Range types support for .NET Framework and .NET Standard.",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "AE256543F64A4BB353E5FA53F285E0835D0B464F425402D1C73E9B7579AF1C154EC98073BA8E7873196CA2A649831EDF6D4598005384B9FAC46590C5EB7AF6B6"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "\u00A9 Microsoft Corporation. All rights reserved.",
+      "purl": "pkg:nuget/Microsoft.Bcl.Memory@9.0.14",
+      "externalReferences": [
+        {
+          "url": "https://dot.net/",
+          "type": "website"
+        },
+        {
+          "url": "https://github.com/dotnet/runtime",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.Build.Framework@18.9.6",
+      "authors": [
+        {
+          "name": "Microsoft"
+        }
+      ],
+      "name": "Microsoft.Build.Framework",
+      "version": "18.9.6",
+      "description": "This package contains the Microsoft.Build.Framework assembly which is a common assembly used by other MSBuild assemblies.",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "17E78DFA5C16EF34E7DE25017BAEC7B881F82ADDF31124DAC81C4B676E45C8007D236245A28B9C17DA4EF895E8BCE3F2F2078932A26B73CFCD787A59152C5155"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "\u00A9 Microsoft Corporation. All rights reserved.",
+      "purl": "pkg:nuget/Microsoft.Build.Framework@18.9.6",
+      "externalReferences": [
+        {
+          "url": "http://go.microsoft.com/fwlink/?LinkId=624683",
+          "type": "website"
+        },
+        {
+          "url": "https://github.com/dotnet/msbuild",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.CodeAnalysis.Analyzers@5.9.0-1.26328.17",
+      "authors": [
+        {
+          "name": "Microsoft"
+        }
+      ],
+      "name": "Microsoft.CodeAnalysis.Analyzers",
+      "version": "5.9.0-1.26328.17",
+      "description": "Analyzers for consumers of Microsoft.CodeAnalysis NuGet package, i.e. extensions and applications built on top of .NET Compiler Platform (Roslyn). This package is included as a development dependency of Microsoft.CodeAnalysis NuGet package and does not need to be installed separately if you are referencing Microsoft.CodeAnalysis NuGet package.",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "8BA4BB67A276BB93528B2AE3C9E0B2141E90889CA4C0C31BB5FF30BA91C8B159326CE5B8F1173B5D93BB8C35E5F0587229C5B43E40FD9380825D6E90D96516F3"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "\u00A9 Microsoft Corporation. All rights reserved.",
+      "purl": "pkg:nuget/Microsoft.CodeAnalysis.Analyzers@5.9.0-1.26328.17",
+      "externalReferences": [
+        {
+          "url": "https://github.com/dotnet/roslyn",
+          "type": "website"
+        },
+        {
+          "url": "https://github.com/dotnet/roslyn",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.CodeAnalysis.Common@5.9.0",
+      "authors": [
+        {
+          "name": "Microsoft"
+        }
+      ],
+      "name": "Microsoft.CodeAnalysis.Common",
+      "version": "5.9.0",
+      "description": "A shared package used by the Microsoft .NET Compiler Platform (\u0022Roslyn\u0022).\n      Do not install this package manually, it will be added as a prerequisite by other packages that require it.\n    \n      More details at https://aka.ms/roslyn-packages\n      This package was built from the source at https://github.com/dotnet/roslyn/commit/35d9211b841e7613c1d2f8f5af6d628ace696c4c.",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "CC92AB70BCE4E7996B7C2C1DFD5369322B5AC50A8FBA2A7AEF8BDABD59E2E447D59EBB22AAEA52EF106A96D2A2DFB545F733DDE2067A2DC814BA8070429E9F47"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "\u00A9 Microsoft Corporation. All rights reserved.",
+      "purl": "pkg:nuget/Microsoft.CodeAnalysis.Common@5.9.0",
+      "externalReferences": [
+        {
+          "url": "https://github.com/dotnet/roslyn",
+          "type": "website"
+        },
+        {
+          "url": "https://github.com/dotnet/roslyn",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.CodeAnalysis.CSharp@5.9.0",
+      "authors": [
+        {
+          "name": "Microsoft"
+        }
+      ],
+      "name": "Microsoft.CodeAnalysis.CSharp",
+      "version": "5.9.0",
+      "description": ".NET Compiler Platform (\u0022Roslyn\u0022) support for C#, Microsoft.CodeAnalysis.CSharp.dll.\n    \n      More details at https://aka.ms/roslyn-packages\n      This package was built from the source at https://github.com/dotnet/roslyn/commit/35d9211b841e7613c1d2f8f5af6d628ace696c4c.",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "A6322155EEB63975F5A2CEAD9145B4949DDE4E6BDE2E7AB46288C2268CED3A3129137868E941409BC81A1E933FB532CFBADA1687A390C83839DB30146A537621"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "\u00A9 Microsoft Corporation. All rights reserved.",
+      "purl": "pkg:nuget/Microsoft.CodeAnalysis.CSharp@5.9.0",
+      "externalReferences": [
+        {
+          "url": "https://github.com/dotnet/roslyn",
+          "type": "website"
+        },
+        {
+          "url": "https://github.com/dotnet/roslyn",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.CodeAnalysis.CSharp.Workspaces@5.9.0",
+      "authors": [
+        {
+          "name": "Microsoft"
+        }
+      ],
+      "name": "Microsoft.CodeAnalysis.CSharp.Workspaces",
+      "version": "5.9.0",
+      "description": ".NET Compiler Platform (\u0022Roslyn\u0022) support for analyzing C# projects and solutions.\n    \n      More details at https://aka.ms/roslyn-packages\n      This package was built from the source at https://github.com/dotnet/roslyn/commit/35d9211b841e7613c1d2f8f5af6d628ace696c4c.",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "02E2BDE3582D179AD022BEFA1F5E76DDF1116B12E01E4BE217BC4E96854021F88EACE8734BA822803038EE0E1A39D0B9679E41A83356ADC88460549C297D8BCE"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "\u00A9 Microsoft Corporation. All rights reserved.",
+      "purl": "pkg:nuget/Microsoft.CodeAnalysis.CSharp.Workspaces@5.9.0",
+      "externalReferences": [
+        {
+          "url": "https://github.com/dotnet/roslyn",
+          "type": "website"
+        },
+        {
+          "url": "https://github.com/dotnet/roslyn",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.CodeAnalysis.Workspaces.Common@5.9.0",
+      "authors": [
+        {
+          "name": "Microsoft"
+        }
+      ],
+      "name": "Microsoft.CodeAnalysis.Workspaces.Common",
+      "version": "5.9.0",
+      "description": "A shared package used by the .NET Compiler Platform (\u0022Roslyn\u0022) including support for analyzing projects and solutions.\n      Do not install this package manually, it will be added as a prerequisite by other packages that require it.\n    \n      More details at https://aka.ms/roslyn-packages\n      This package was built from the source at https://github.com/dotnet/roslyn/commit/35d9211b841e7613c1d2f8f5af6d628ace696c4c.",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "277BFB4029BD1FA5AC261959BE822085D12A59F583906D6B307535A864C755684D5ED7CAD0BF36E34D5AB1FCCDEB4AC557BAEC4F802340A1C4F8B2795C0FAA94"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "\u00A9 Microsoft Corporation. All rights reserved.",
+      "purl": "pkg:nuget/Microsoft.CodeAnalysis.Workspaces.Common@5.9.0",
+      "externalReferences": [
+        {
+          "url": "https://github.com/dotnet/roslyn",
+          "type": "website"
+        },
+        {
+          "url": "https://github.com/dotnet/roslyn",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.CodeAnalysis.Workspaces.MSBuild@5.9.0",
+      "authors": [
+        {
+          "name": "Microsoft"
+        }
+      ],
+      "name": "Microsoft.CodeAnalysis.Workspaces.MSBuild",
+      "version": "5.9.0",
+      "description": ".NET Compiler Platform (\u0022Roslyn\u0022) support for analyzing MSBuild projects and solutions. This should be used with at least one\n      of the following packages to add the appropriate language support:\n      - Microsoft.CodeAnalysis.CSharp.Workspaces\n      - Microsoft.CodeAnalysis.VisualBasic.Workspaces\n    \n      More details at https://aka.ms/roslyn-packages\n      This package was built from the source at https://github.com/dotnet/roslyn/commit/35d9211b841e7613c1d2f8f5af6d628ace696c4c.",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "3CA762699F4AED5CCA594B7D204A88E1C5EA48785B75B4D00B31A908E7158DE27EE81AD68FC0345A05277576DD5ABA2E79EBD1F5F3DF6E3CCF7C2354ED7F9089"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "\u00A9 Microsoft Corporation. All rights reserved.",
+      "purl": "pkg:nuget/Microsoft.CodeAnalysis.Workspaces.MSBuild@5.9.0",
+      "externalReferences": [
+        {
+          "url": "https://github.com/dotnet/roslyn",
+          "type": "website"
+        },
+        {
+          "url": "https://github.com/dotnet/roslyn",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.Data.SqlClient@7.1.2",
+      "authors": [
+        {
+          "name": "Microsoft"
+        }
+      ],
+      "name": "Microsoft.Data.SqlClient",
+      "version": "7.1.2",
+      "description": "The current data provider for SQL Server and Azure SQL databases. This has replaced System.Data.SqlClient. These classes provide access to SQL and encapsulate database-specific protocols, including tabular data stream (TDS).\n\n      Commonly Used Types:\n      Microsoft.Data.SqlClient.SqlConnection\n      Microsoft.Data.SqlClient.SqlException\n      Microsoft.Data.SqlClient.SqlParameter\n      Microsoft.Data.SqlClient.SqlDataReader\n      Microsoft.Data.SqlClient.SqlCommand\n      Microsoft.Data.SqlClient.SqlTransaction\n      Microsoft.Data.SqlClient.SqlParameterCollection\n      Microsoft.Data.SqlClient.SqlClientFactory\n\n      When using NuGet 3.x this package requires at least version 3.4.",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "5F54245E3A8B6B0107B86C68DFA40982B2D7F50F0FE5D21FB81ADED6BB06ACAC5C6C375F7074668435D2A7AB41A5A6BA9805B7240BEF3C2CE9E4042CE21DF3B6"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "\u00A9 Microsoft Corporation. All rights reserved.",
+      "purl": "pkg:nuget/Microsoft.Data.SqlClient@7.1.2",
+      "externalReferences": [
+        {
+          "url": "https://aka.ms/sqlclientproject",
+          "type": "website"
+        },
+        {
+          "url": "https://github.com/dotnet/sqlclient",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.Data.SqlClient.Extensions.Abstractions@7.1.2",
+      "authors": [
+        {
+          "name": "Microsoft"
+        }
+      ],
+      "name": "Microsoft.Data.SqlClient.Extensions.Abstractions",
+      "version": "7.1.2",
+      "description": "Microsoft.Data.SqlClient Extensions Abstractions",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "9D00DC3DF739C425BA27A49E494A4D1E191EA02BEE144E636948BAFCCC8C043D6FE3159CA6CDD39F9546987FA0E513847C0F6BDD32F81E8D58236E4269AA31DC"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "\u00A9 Microsoft Corporation. All rights reserved.",
+      "purl": "pkg:nuget/Microsoft.Data.SqlClient.Extensions.Abstractions@7.1.2",
+      "externalReferences": [
+        {
+          "url": "https://aka.ms/sqlclientproject",
+          "type": "website"
+        },
+        {
+          "url": "https://github.com/dotnet/SqlClient",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.Data.SqlClient.Internal.Logging@7.1.2",
+      "authors": [
+        {
+          "name": "Microsoft"
+        }
+      ],
+      "name": "Microsoft.Data.SqlClient.Internal.Logging",
+      "version": "7.1.2",
+      "description": "Microsoft.Data.SqlClient Internal Logging - ETW EventSource for SqlClient tracing\n      and diagnostics.\n\n      This package is for internal use by other Microsoft.Data.SqlClient\n      packages only and should not be referenced directly by application code.",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "C705B1CC48C21B0AFC7BABEAC39D9BEE96525392770EB1AA5648F7DE1183BCFC60A85DBCB04337E02488B921A7C8BE3BA7B5F2DC366039B7B87C41DD38311EA3"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "\u00A9 Microsoft Corporation. All rights reserved.",
+      "purl": "pkg:nuget/Microsoft.Data.SqlClient.Internal.Logging@7.1.2",
+      "externalReferences": [
+        {
+          "url": "https://aka.ms/sqlclientproject",
+          "type": "website"
+        },
+        {
+          "url": "https://github.com/dotnet/SqlClient",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.Data.SqlClient.SNI.runtime@7.1.2",
+      "authors": [
+        {
+          "name": "Microsoft"
+        }
+      ],
+      "name": "Microsoft.Data.SqlClient.SNI.runtime",
+      "version": "7.1.2",
+      "description": "Internal implementation package not meant for direct consumption. Please do not reference directly.\n\nWhen using NuGet 3.x this package requires at least version 3.4.",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "988336D7601F9726B180AD773773F8AEC3304D321861AAAA7AC76EA57F98868F96044044B13B9B3B647B5BD62A53BF41E05B77A042A51464F0FBDB542F252164"
+        }
+      ],
+      "copyright": "\u00A9 Microsoft Corporation. All rights reserved.",
+      "purl": "pkg:nuget/Microsoft.Data.SqlClient.SNI.runtime@7.1.2",
+      "externalReferences": [
+        {
+          "url": "https://aka.ms/sqlclientproject",
+          "type": "website"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.EntityFrameworkCore@11.0.1",
+      "authors": [
+        {
+          "name": "Microsoft"
+        }
+      ],
+      "name": "Microsoft.EntityFrameworkCore",
+      "version": "11.0.1",
+      "description": "Entity Framework Core is a modern object-database mapper for .NET. It supports LINQ queries, change tracking, updates, and schema migrations. EF Core works with SQL Server, Azure SQL Database, SQLite, Azure Cosmos DB, MySQL, PostgreSQL, and other databases through a provider plugin API.\n\nCommonly Used Types:\nMicrosoft.EntityFrameworkCore.DbContext\nMicrosoft.EntityFrameworkCore.DbSet",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "41124BD14AE1D0CE5B81CA5ED2FF604859C35E558575B006ED497CB6204A78905B824A66EC1CF703D19F723938D3366FB3A76E132611AE5078F69F3882C62557"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "\u00A9 Microsoft Corporation. All rights reserved.",
+      "purl": "pkg:nuget/Microsoft.EntityFrameworkCore@11.0.1",
+      "externalReferences": [
+        {
+          "url": "https://docs.microsoft.com/ef/core/",
+          "type": "website"
+        },
+        {
+          "url": "https://github.com/dotnet/dotnet",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.EntityFrameworkCore.Abstractions@11.0.1",
+      "authors": [
+        {
+          "name": "Microsoft"
+        }
+      ],
+      "name": "Microsoft.EntityFrameworkCore.Abstractions",
+      "version": "11.0.1",
+      "description": "Provides abstractions and attributes that are used to configure Entity Framework Core",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "DE8A9B819319ACE40990959EA25C57B2CD4B8FFB5DD6A3797B831C1820B24D58F55F2EB699B0D75302D1CDF116ECEC80081BA17EB84BAA0327C67880E5007010"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "\u00A9 Microsoft Corporation. All rights reserved.",
+      "purl": "pkg:nuget/Microsoft.EntityFrameworkCore.Abstractions@11.0.1",
+      "externalReferences": [
+        {
+          "url": "https://docs.microsoft.com/ef/core/",
+          "type": "website"
+        },
+        {
+          "url": "https://github.com/dotnet/dotnet",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.EntityFrameworkCore.Analyzers@11.0.1",
+      "authors": [
+        {
+          "name": "Microsoft"
+        }
+      ],
+      "name": "Microsoft.EntityFrameworkCore.Analyzers",
+      "version": "11.0.1",
+      "description": "CSharp Analyzers for Entity Framework Core.",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "0A9D83E7845101131122EFB6ADA693877E6CCD215B379429EC54B57E1CAE0757F9B43C8EE3EF769D6C5C4D7AF7FE9EC97C058508F7726129EBED9E159857AFAF"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "\u00A9 Microsoft Corporation. All rights reserved.",
+      "purl": "pkg:nuget/Microsoft.EntityFrameworkCore.Analyzers@11.0.1",
+      "externalReferences": [
+        {
+          "url": "https://docs.microsoft.com/ef/core/",
+          "type": "website"
+        },
+        {
+          "url": "https://github.com/dotnet/dotnet",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.EntityFrameworkCore.Design@11.0.1",
+      "authors": [
+        {
+          "name": "Microsoft"
+        }
+      ],
+      "name": "Microsoft.EntityFrameworkCore.Design",
+      "version": "11.0.1",
+      "description": "Shared design-time components for Entity Framework Core tools.",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "4B4749F563863D151FE613867760917D5B43D8505EDA1B52971CA2A95984907901FF8EB82BD3EF26D6F15DC3687A664D78AF467955C8AE462FF2E5156E9A413D"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "\u00A9 Microsoft Corporation. All rights reserved.",
+      "purl": "pkg:nuget/Microsoft.EntityFrameworkCore.Design@11.0.1",
+      "externalReferences": [
+        {
+          "url": "https://docs.microsoft.com/ef/core/",
+          "type": "website"
+        },
+        {
+          "url": "https://github.com/dotnet/dotnet",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.EntityFrameworkCore.Relational@11.0.1",
+      "authors": [
+        {
+          "name": "Microsoft"
+        }
+      ],
+      "name": "Microsoft.EntityFrameworkCore.Relational",
+      "version": "11.0.1",
+      "description": "Shared Entity Framework Core components for relational database providers.",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "359FF45CA18DF375A8220E5B521F37DFB61AC8B2B6CE0C3EE857FD1372FB5505B6FCDB3C228DF235D02610298986D6F8385BC2F3878AE2337504BD517BA981F2"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "\u00A9 Microsoft Corporation. All rights reserved.",
+      "purl": "pkg:nuget/Microsoft.EntityFrameworkCore.Relational@11.0.1",
+      "externalReferences": [
+        {
+          "url": "https://docs.microsoft.com/ef/core/",
+          "type": "website"
+        },
+        {
+          "url": "https://github.com/dotnet/dotnet",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.EntityFrameworkCore.SqlServer@11.0.1",
+      "authors": [
+        {
+          "name": "Microsoft"
+        }
+      ],
+      "name": "Microsoft.EntityFrameworkCore.SqlServer",
+      "version": "11.0.1",
+      "description": "Microsoft SQL Server database provider for Entity Framework Core.",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "AC9926D98AC6175E7D9BCB0DB506868DAD821E2161C1DBF847688377E4B317E6945D8C1920D0DBEFD6D63309947F74119D5DF521AB1A4AB60A29DC8B39BBEE82"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "\u00A9 Microsoft Corporation. All rights reserved.",
+      "purl": "pkg:nuget/Microsoft.EntityFrameworkCore.SqlServer@11.0.1",
+      "externalReferences": [
+        {
+          "url": "https://docs.microsoft.com/ef/core/",
+          "type": "website"
+        },
+        {
+          "url": "https://github.com/dotnet/dotnet",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.EntityFrameworkCore.Tools@11.0.1",
+      "authors": [
+        {
+          "name": "Microsoft"
+        }
+      ],
+      "name": "Microsoft.EntityFrameworkCore.Tools",
+      "version": "11.0.1",
+      "description": "Entity Framework Core Tools for the NuGet Package Manager Console in Visual Studio.\n\nEnables these commonly used commands:\nAdd-Migration\nBundle-Migration\nDrop-Database\nGet-DbContext\nGet-Migration\nOptimize-DbContext\nRemove-Migration\nScaffold-DbContext\nScript-Migration\nUpdate-Database",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "4D2764247709F4691521178F5AA171E80DE5BEF749C303FC7F2AE3ECFB7A6C46C52065DF5387664BB188EA4643F964189C36849A9F91D48CC0C6B89F59AA018E"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "\u00A9 Microsoft Corporation. All rights reserved.",
+      "purl": "pkg:nuget/Microsoft.EntityFrameworkCore.Tools@11.0.1",
+      "externalReferences": [
+        {
+          "url": "https://docs.microsoft.com/ef/core/",
+          "type": "website"
+        },
+        {
+          "url": "https://github.com/dotnet/dotnet",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.Extensions.ApiDescription.Server@11.0.0",
+      "authors": [
+        {
+          "name": "Microsoft"
+        }
+      ],
+      "name": "Microsoft.Extensions.ApiDescription.Server",
+      "version": "11.0.0",
+      "description": "MSBuild tasks and targets for build-time Swagger and OpenApi document generation",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "4D632BE319D51514A494312E2444477A001052561B829AEF920EACBAD950ACAE4B18F4D6C8824D62ABA4B3E82BA6BFA83E237C5A7C4AF40D51EE7422F610E753"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "\u00A9 Microsoft Corporation. All rights reserved.",
+      "purl": "pkg:nuget/Microsoft.Extensions.ApiDescription.Server@11.0.0",
+      "externalReferences": [
+        {
+          "url": "https://asp.net/",
+          "type": "website"
+        },
+        {
+          "url": "https://github.com/dotnet/dotnet",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.Extensions.DependencyModel@11.0.1",
+      "authors": [
+        {
+          "name": "Microsoft"
+        }
+      ],
+      "name": "Microsoft.Extensions.DependencyModel",
+      "version": "11.0.1",
+      "description": "Provides abstractions for reading \u0060.deps\u0060 files. When a .NET application is compiled, the SDK generates a JSON manifest file (\u0060\u003CApplicationName\u003E.deps.json\u0060) that contains information about application dependencies. You can use \u0060Microsoft.Extensions.DependencyModel\u0060 to read information from this manifest at run time. This is useful when you want to dynamically compile code (for example, using Roslyn Emit API) referencing the same dependencies as your main application.\n\nBy default, the dependency manifest contains information about the application\u0027s target framework and runtime dependencies. Set the PreserveCompilationContext project property to \u0060true\u0060 to additionally include information about reference assemblies used during compilation.",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "F37FD6E817D14005E176E1FFEF40BE8A2684FFDB3F228A8CC6E3F9CF76D613D6364819CAA49871C7EC41EAD11AA845DC0BF28588EFCA929C03EFF5BCDC20758D"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "\u00A9 Microsoft Corporation. All rights reserved.",
+      "purl": "pkg:nuget/Microsoft.Extensions.DependencyModel@11.0.1",
+      "externalReferences": [
+        {
+          "url": "https://dot.net/",
+          "type": "website"
+        },
+        {
+          "url": "https://github.com/dotnet/dotnet",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.IdentityModel.Abstractions@8.25.0",
+      "authors": [
+        {
+          "name": "Microsoft"
+        }
+      ],
+      "name": "Microsoft.IdentityModel.Abstractions",
+      "version": "8.25.0",
+      "description": "A package containing thin abstractions for Microsoft.IdentityModel.",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "8A619DCF292B47EA269C2747B9B5FA2C6487442C9C6A52EB6B52513E9DCC4BCE696362F250AD3FF4C197FA85BFAC582C5846E5D3159EFAFB9D4EE1BE3F773AF3"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "\u00A9 Microsoft Corporation. All rights reserved.",
+      "purl": "pkg:nuget/Microsoft.IdentityModel.Abstractions@8.25.0",
+      "externalReferences": [
+        {
+          "url": "https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet",
+          "type": "website"
+        },
+        {
+          "url": "https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.IdentityModel.JsonWebTokens@8.25.0",
+      "authors": [
+        {
+          "name": "Microsoft"
+        }
+      ],
+      "name": "Microsoft.IdentityModel.JsonWebTokens",
+      "version": "8.25.0",
+      "description": "Includes types that provide support for creating, serializing and validating JSON Web Tokens. This is a newer, faster version of System.IdentityModel.Tokens.Jwt that has additional functionality.",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "DE33226E12293FB8EEE28A28311941352AEFD8B26D8E33F22F6998455904868870E5AC612E13B2EEDA0AE38261BACBCED5873316E95DCD35C297C6423C4A589B"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "\u00A9 Microsoft Corporation. All rights reserved.",
+      "purl": "pkg:nuget/Microsoft.IdentityModel.JsonWebTokens@8.25.0",
+      "externalReferences": [
+        {
+          "url": "https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet",
+          "type": "website"
+        },
+        {
+          "url": "https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.IdentityModel.Logging@8.25.0",
+      "authors": [
+        {
+          "name": "Microsoft"
+        }
+      ],
+      "name": "Microsoft.IdentityModel.Logging",
+      "version": "8.25.0",
+      "description": "Includes Event Source based logging support.",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "0EFA98E56013432FD49234F07BD0B299361F812C7B0FB3A230D973E46F7653C948D8AB737608246D51FF7A72274EBD098B771B06EDAD184A98DAED79D149D65D"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "\u00A9 Microsoft Corporation. All rights reserved.",
+      "purl": "pkg:nuget/Microsoft.IdentityModel.Logging@8.25.0",
+      "externalReferences": [
+        {
+          "url": "https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet",
+          "type": "website"
+        },
+        {
+          "url": "https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.IdentityModel.Protocols@8.25.0",
+      "authors": [
+        {
+          "name": "Microsoft"
+        }
+      ],
+      "name": "Microsoft.IdentityModel.Protocols",
+      "version": "8.25.0",
+      "description": "Provides base protocol support for OpenIdConnect and WsFederation.",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "E6A909CDAA6350E6895577F40C900211192B2879865567855C951958C0680B620FE890DA74D7D4297135A11DD426B29C7968E12D5A5CC41C672D3504D9AFF5C4"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "\u00A9 Microsoft Corporation. All rights reserved.",
+      "purl": "pkg:nuget/Microsoft.IdentityModel.Protocols@8.25.0",
+      "externalReferences": [
+        {
+          "url": "https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet",
+          "type": "website"
+        },
+        {
+          "url": "https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.IdentityModel.Protocols.OpenIdConnect@8.25.0",
+      "authors": [
+        {
+          "name": "Microsoft"
+        }
+      ],
+      "name": "Microsoft.IdentityModel.Protocols.OpenIdConnect",
+      "version": "8.25.0",
+      "description": "Includes types that provide support for OpenIdConnect protocol.",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "2F665BF74B5BF5856CE5C52E5BAC1F53F07A758D77ECCE2DE096A07004DF79DD006E9E09E5C59747F66DB0B7FAF23753F7F1383496C3BD461E94ABEA97CE431B"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "\u00A9 Microsoft Corporation. All rights reserved.",
+      "purl": "pkg:nuget/Microsoft.IdentityModel.Protocols.OpenIdConnect@8.25.0",
+      "externalReferences": [
+        {
+          "url": "https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet",
+          "type": "website"
+        },
+        {
+          "url": "https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.IdentityModel.Tokens@8.25.0",
+      "authors": [
+        {
+          "name": "Microsoft"
+        }
+      ],
+      "name": "Microsoft.IdentityModel.Tokens",
+      "version": "8.25.0",
+      "description": "Includes types that provide support for SecurityTokens, Cryptographic operations: Signing, Verifying Signatures, Encryption.",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "41BEEE072CD8FF98CEF761C4AAF5F1110038F79406A810A8D37DB23CF80C7860BC445A1B8F7C1F0A14A26579769388498265A59A928D083CE49897A60CB7815A"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "\u00A9 Microsoft Corporation. All rights reserved.",
+      "purl": "pkg:nuget/Microsoft.IdentityModel.Tokens@8.25.0",
+      "externalReferences": [
+        {
+          "url": "https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet",
+          "type": "website"
+        },
+        {
+          "url": "https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.NET.StringTools@18.9.6",
+      "authors": [
+        {
+          "name": "Microsoft"
+        }
+      ],
+      "name": "Microsoft.NET.StringTools",
+      "version": "18.9.6",
+      "description": "This package contains the Microsoft.NET.StringTools assembly which implements common string-related functionality such as weak interning.",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "1458190946098E1C1E5F2548F850BAE5097EC5D4052D54302B3A43835B6090DF2021731EA205574E6C5C0053A0D203409279FFC239B30A6CE8409A59002C0551"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "\u00A9 Microsoft Corporation. All rights reserved.",
+      "purl": "pkg:nuget/Microsoft.NET.StringTools@18.9.6",
+      "externalReferences": [
+        {
+          "url": "http://go.microsoft.com/fwlink/?LinkId=624683",
+          "type": "website"
+        },
+        {
+          "url": "https://github.com/dotnet/msbuild",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.OpenApi@3.11.0",
+      "authors": [
+        {
+          "name": "Microsoft"
+        }
+      ],
+      "name": "Microsoft.OpenApi",
+      "version": "3.11.0",
+      "description": ".NET models with JSON and YAML writers for OpenAPI specification",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "00E5293F79F15E1573FC0FBBD90BEF825E371024E18A8219A77B73390DC9B467498D28BD48CFC6B67A8735DB680086CE1BBCF71C50E6FA9AABEE8F376F20496D"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "\u00A9 Microsoft Corporation. All rights reserved.",
+      "purl": "pkg:nuget/Microsoft.OpenApi@3.11.0",
+      "externalReferences": [
+        {
+          "url": "https://github.com/Microsoft/OpenAPI.NET",
+          "type": "website"
+        },
+        {
+          "url": "https://github.com/Microsoft/OpenAPI.NET",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.SqlServer.Server@1.0.0",
+      "authors": [
+        {
+          "name": "Microsoft"
+        }
+      ],
+      "name": "Microsoft.SqlServer.Server",
+      "version": "1.0.0",
+      "description": "This is a helper library for Microsoft.Data.SqlClient enabling cross framework support of UDT types.\n    \nAvailable Types:\nMicrosoft.SqlServer.Server.IBinarySerializer\nMicrosoft.SqlServer.Server.InvalidUdtException\nMicrosoft.SqlServer.Server.SqlFacetAttribute\nMicrosoft.SqlServer.Server.SqlFunctionAttribute\nMicrosoft.SqlServer.Server.SqlMethodAttribute\nMicrosoft.SqlServer.Server.SqlUserDefinedAggregateAttribute\nMicrosoft.SqlServer.Server.SqlUserDefinedTypeAttribute\nMicrosoft.SqlServer.Server.DataAccessKind\nMicrosoft.SqlServer.Server.SystemDataAccessKind\nMicrosoft.SqlServer.Server.Format",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "1BD90B08C94FADF3BB6112C95F6D34A6E1251F4710823FA995CBA2ECD657146A1E594DE338EDB6E18AD351E300052E824EC81ED02F48D3FF2D8585169A9A4260"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "\u00A9 Microsoft Corporation. All rights reserved.",
+      "purl": "pkg:nuget/Microsoft.SqlServer.Server@1.0.0",
+      "externalReferences": [
+        {
+          "url": "https://aka.ms/sqlclientproject",
+          "type": "website"
+        },
+        {
+          "url": "https://github.com/dotnet/sqlclient",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.VisualStudio.SolutionPersistence@1.0.52",
+      "authors": [
+        {
+          "name": "Microsoft"
+        }
+      ],
+      "name": "Microsoft.VisualStudio.SolutionPersistence",
+      "version": "1.0.52",
+      "description": "Package Description",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "947C8C9B98F9C11C15682DEF9425AB147D851B2D92A45519A8BBD8873C1FD5C1142100940A153DEB487C92D78549FD356642D2809C2BCE79ACA708D6F243EDAC"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "\u00A9 Microsoft Corporation. All rights reserved.",
+      "purl": "pkg:nuget/Microsoft.VisualStudio.SolutionPersistence@1.0.52",
+      "externalReferences": [
+        {
+          "url": "https://github.com/microsoft/vs-solutionpersistence",
+          "type": "website"
+        },
+        {
+          "url": "https://github.com/microsoft/vs-solutionpersistence",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.Win32.SystemEvents@6.0.0",
+      "authors": [
+        {
+          "name": "Microsoft"
+        }
+      ],
+      "name": "Microsoft.Win32.SystemEvents",
+      "version": "6.0.0",
+      "description": "Provides access to Windows system event notifications.\n\nCommonly Used Types:\nMicrosoft.Win32.SystemEvents",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "5E274ACE996C3EBA63099ED5116F9DC39F69F684F7C1E7623C28C3C73988B75C67DFCC929A50A761F0222DF243DD540720A6E588E91DFA784F81BFCE7A893875"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "\u00A9 Microsoft Corporation. All rights reserved.",
+      "purl": "pkg:nuget/Microsoft.Win32.SystemEvents@6.0.0",
+      "externalReferences": [
+        {
+          "url": "https://dot.net/",
+          "type": "website"
+        },
+        {
+          "url": "https://github.com/dotnet/runtime",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Mono.TextTemplating@3.0.0",
+      "authors": [
+        {
+          "name": "Mikayla Hutchinson"
+        }
+      ],
+      "name": "Mono.TextTemplating",
+      "version": "3.0.0",
+      "description": "Embeddable engine for the T4 templating language, a general-purpose way to generate text or code files using C#",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "C29F7669B51D5757E18CC9F64E40E743BD52DA8F6B685EE1620B20A20248DA2AEC55445CBA504CABBB8B600AEEBA6DDF19C08E0BE62E10B34D877FE9FA6B7F9A"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "purl": "pkg:nuget/Mono.TextTemplating@3.0.0",
+      "externalReferences": [
+        {
+          "url": "https://github.com/mono/t4",
+          "type": "website"
+        },
+        {
+          "url": "https://github.com/mono/t4",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/NSec.Cryptography@25.4.0",
+      "authors": [
+        {
+          "name": "Klaus Hartke"
+        }
+      ],
+      "name": "NSec.Cryptography",
+      "version": "25.4.0",
+      "description": "Provides modern cryptographic algorithm implementations for .NET based on libsodium.\n\nCommonly Used Types:\nNSec.Cryptography.Aegis256\nNSec.Cryptography.Argon2id\nNSec.Cryptography.Blake2b\nNSec.Cryptography.Chacha20Poly1305\nNSec.Cryptography.Ed25519\nNSec.Cryptography.X25519",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "7424EA4E53B049B2B0EF33E9DAB37DE9A91E7F070956063C943F06891CD996DFFB9D88029E0DF5FEF69D6117C5503060F329F1ECB8E91E87D88254D6C73AB817"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "\u00A9 2025 Klaus Hartke",
+      "purl": "pkg:nuget/NSec.Cryptography@25.4.0",
+      "externalReferences": [
+        {
+          "url": "https://nsec.rocks/",
+          "type": "website"
+        },
+        {
+          "url": "https://github.com/ektrah/nsec.git",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/QRCoder@1.9.0",
+      "authors": [
+        {
+          "name": "Raffael Herrmann, Shane Krueger"
+        }
+      ],
+      "name": "QRCoder",
+      "version": "1.9.0",
+      "description": "QRCoder is a simple library, written in C#.NET, which enables you to create QR codes.",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "2A5A484BCFAEDE73CE46E5E9A895702B9E5DF924A9401DECE59BF1C252538B54162002EA90F8950AE73255CFB09D9C9530FDB0DB9633F4170FFD44F29A30AA29"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "Copyright \u00A9 2013-2025 Raffael Herrmann. Copyright \u00A9 2024-2025 Shane Krueger. All rights reserved.",
+      "purl": "pkg:nuget/QRCoder@1.9.0",
+      "externalReferences": [
+        {
+          "url": "https://github.com/Shane32/QRCoder",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/QuestPDF@2026.9.2",
+      "authors": [
+        {
+          "name": "MarcinZiabek"
+        }
+      ],
+      "name": "QuestPDF",
+      "version": "2026.9.2",
+      "description": "QuestPDF is a modern PDF generation library for C# and .NET. Create invoices, reports, and data exports \u2014 a code-first alternative to HTML-to-PDF conversion. Merge and edit documents, generate PDF/A and accessible PDF/UA files, embed ZUGFeRD and Factur-X invoice XML. Source-available with a free Community license.",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "0C11CE1FD49FE71116450C194510FCF40FFA663C15D4E080396468EBF6A13C25C1815C6AA224B3332E9C03D9A3987047C0BEE8FD69A40504901F1A18B081376C"
+        }
+      ],
+      "copyright": "Marcin Zi\u0105bek, QuestPDF contributors",
+      "purl": "pkg:nuget/QuestPDF@2026.9.2",
+      "externalReferences": [
+        {
+          "url": "https://www.questpdf.com/",
+          "type": "website"
+        },
+        {
+          "url": "https://github.com/QuestPDF/QuestPDF",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/RBush.Signed@4.0.0",
+      "authors": [
+        {
+          "name": "viceroypenguin"
+        }
+      ],
+      "name": "RBush.Signed",
+      "version": "4.0.0",
+      "description": "Spatial Index data structure; used to make it easier to find data points on a two dimensional plane.",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "913AAED750B259414EDD06AF19BC12108E896C36F436806D126B9F87BFDAD138C35302EE696300A808C3FBE9A8F78A1A448CA4ACE5BFADC102DABA493DCC1A92"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "Copyright \u00A9 2017-2024 Turning Code, LLC (and others)",
+      "purl": "pkg:nuget/RBush.Signed@4.0.0",
+      "externalReferences": [
+        {
+          "url": "https://github.com/viceroypenguin/RBush",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/SixLabors.Fonts@1.0.0",
+      "authors": [
+        {
+          "name": "Six Labors and contributors"
+        }
+      ],
+      "name": "SixLabors.Fonts",
+      "version": "1.0.0",
+      "description": "A cross-platform library for loading and laying out fonts for processing and measuring; written in C#",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "CBD960C1BB91BDE6B20068B4B269BC7A11710BB0975884E157EF2CBDDDA6A9ADE5A6C44232E01203B49A09FEC669F72DAC01BAF12FE507F7FBB58DED8AE613B2"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "copyright": "Copyright \u00A9 Six Labors",
+      "purl": "pkg:nuget/SixLabors.Fonts@1.0.0",
+      "externalReferences": [
+        {
+          "url": "https://github.com/SixLabors/Fonts",
+          "type": "website"
+        },
+        {
+          "url": "https://github.com/SixLabors/Fonts",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/SkiaSharp@4.159.0",
+      "authors": [
+        {
+          "name": "Microsoft"
+        }
+      ],
+      "name": "SkiaSharp",
+      "version": "4.159.0",
+      "description": "SkiaSharp is a cross-platform 2D graphics API for .NET platforms based on Google\u0027s Skia Graphics Library.\nIt provides a comprehensive 2D API that can be used across mobile, server and desktop models to render images.",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "EE367A6DAD468A9DA4FCE6FB0D404AF021B271EF25992E707B864692D5118FD7DB36C44EE265B129F6E09814F18988C1483C35DCC326C13D555C8D0DD26C2C9F"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "\u00A9 Microsoft Corporation. All rights reserved.",
+      "purl": "pkg:nuget/SkiaSharp@4.159.0",
+      "externalReferences": [
+        {
+          "url": "https://go.microsoft.com/fwlink/?linkid=868515",
+          "type": "website"
+        },
+        {
+          "url": "https://go.microsoft.com/fwlink/?linkid=868515",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/SkiaSharp.NativeAssets.Linux.NoDependencies@4.159.0",
+      "authors": [
+        {
+          "name": "Microsoft"
+        }
+      ],
+      "name": "SkiaSharp.NativeAssets.Linux.NoDependencies",
+      "version": "4.159.0",
+      "description": "SkiaSharp.NativeAssets.Linux.NoDependencies provides native runtime assets for SkiaSharp.",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "F696330889F2A5A0AE918844852C2490622F7A5D0868A539513E07821FBB883C50C7EDBA20AB0D9D5BD36F0551B01C657FB67E25FBC2C5F023E67B2B3DCEC82E"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "\u00A9 Microsoft Corporation. All rights reserved.",
+      "purl": "pkg:nuget/SkiaSharp.NativeAssets.Linux.NoDependencies@4.159.0",
+      "externalReferences": [
+        {
+          "url": "https://go.microsoft.com/fwlink/?linkid=868515",
+          "type": "website"
+        },
+        {
+          "url": "https://go.microsoft.com/fwlink/?linkid=868515",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/SkiaSharp.NativeAssets.macOS@4.159.0",
+      "authors": [
+        {
+          "name": "Microsoft"
+        }
+      ],
+      "name": "SkiaSharp.NativeAssets.macOS",
+      "version": "4.159.0",
+      "description": "SkiaSharp.NativeAssets.macOS provides native runtime assets for SkiaSharp.",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "CA4AA6898E114C42F9D48D02B5A494F6539C32D61018519693E0FF58001A0279EFA333D2085BA6F06BDC25494BE037C7E7995F44FC2039458D3C4E255DDBB572"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "\u00A9 Microsoft Corporation. All rights reserved.",
+      "purl": "pkg:nuget/SkiaSharp.NativeAssets.macOS@4.159.0",
+      "externalReferences": [
+        {
+          "url": "https://go.microsoft.com/fwlink/?linkid=868515",
+          "type": "website"
+        },
+        {
+          "url": "https://go.microsoft.com/fwlink/?linkid=868515",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/SkiaSharp.NativeAssets.Win32@4.159.0",
+      "authors": [
+        {
+          "name": "Microsoft"
+        }
+      ],
+      "name": "SkiaSharp.NativeAssets.Win32",
+      "version": "4.159.0",
+      "description": "SkiaSharp.NativeAssets.Win32 provides native runtime assets for SkiaSharp.",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "F1EE74EF37415FC0B9D8888EFEB6177EA556B01699A6E78FF4873EB71F6216EC01CD975FB149F74B506F383199D7532D54957F030B2D11E28725141F91871A44"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "\u00A9 Microsoft Corporation. All rights reserved.",
+      "purl": "pkg:nuget/SkiaSharp.NativeAssets.Win32@4.159.0",
+      "externalReferences": [
+        {
+          "url": "https://go.microsoft.com/fwlink/?linkid=868515",
+          "type": "website"
+        },
+        {
+          "url": "https://go.microsoft.com/fwlink/?linkid=868515",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Swashbuckle.AspNetCore@11.0.1",
+      "authors": [
+        {
+          "name": "domaindrivendev"
+        }
+      ],
+      "name": "Swashbuckle.AspNetCore",
+      "version": "11.0.1",
+      "description": "Swagger tools for documenting APIs built on ASP.NET Core",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "A60DD68F1A22F93749AB99C6E8216DD651FC796E4FF3E6AF5672828F8E2193222E80741085FA9893306C98083D360B6CA2EDE1A007A551444DA4DF157C97C65B"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "purl": "pkg:nuget/Swashbuckle.AspNetCore@11.0.1",
+      "externalReferences": [
+        {
+          "url": "https://github.com/domaindrivendev/Swashbuckle.AspNetCore",
+          "type": "website"
+        },
+        {
+          "url": "https://github.com/domaindrivendev/Swashbuckle.AspNetCore.git",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Swashbuckle.AspNetCore.Swagger@11.0.1",
+      "authors": [
+        {
+          "name": "domaindrivendev"
+        }
+      ],
+      "name": "Swashbuckle.AspNetCore.Swagger",
+      "version": "11.0.1",
+      "description": "Middleware to expose Swagger JSON endpoints from APIs built on ASP.NET Core",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "133651FDAA100B5289CE6D59CDD83751FA0B216CC01D4E34207FCCFF66E1761CDE21BC13C1B1DF7710C3C8F45561438310FDC1182E57A0023D701E704C1422AB"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "Copyright (c) 2016-2026 Richard Morris",
+      "purl": "pkg:nuget/Swashbuckle.AspNetCore.Swagger@11.0.1",
+      "externalReferences": [
+        {
+          "url": "https://github.com/domaindrivendev/Swashbuckle.AspNetCore",
+          "type": "website"
+        },
+        {
+          "url": "https://github.com/domaindrivendev/Swashbuckle.AspNetCore.git",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Swashbuckle.AspNetCore.SwaggerGen@11.0.1",
+      "authors": [
+        {
+          "name": "domaindrivendev"
+        }
+      ],
+      "name": "Swashbuckle.AspNetCore.SwaggerGen",
+      "version": "11.0.1",
+      "description": "Swagger Generator for APIs built on ASP.NET Core",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "898091F514298C0D1BF038C75B2E72BD0E5D5BEF934538457F9C5BA33EB3144BBE8EAE705686970D54017BAA89FF2F39D1294D42C329D164197549C2E24EF20C"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "Copyright (c) 2016-2026 Richard Morris",
+      "purl": "pkg:nuget/Swashbuckle.AspNetCore.SwaggerGen@11.0.1",
+      "externalReferences": [
+        {
+          "url": "https://github.com/domaindrivendev/Swashbuckle.AspNetCore",
+          "type": "website"
+        },
+        {
+          "url": "https://github.com/domaindrivendev/Swashbuckle.AspNetCore.git",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Swashbuckle.AspNetCore.SwaggerUI@11.0.1",
+      "authors": [
+        {
+          "name": "domaindrivendev"
+        }
+      ],
+      "name": "Swashbuckle.AspNetCore.SwaggerUI",
+      "version": "11.0.1",
+      "description": "Middleware to expose an embedded version of the swagger-ui from an ASP.NET Core application",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "1AA1E59B1A5A0CCD616168B142327CC6B853DA15C7BD3AF8FF97310586F0A61C16ED52B36E33BD7E67B5AC6B05C166C5C0826BA4F484C114B9C162FFE21C8365"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "Copyright (c) 2016-2026 Richard Morris",
+      "purl": "pkg:nuget/Swashbuckle.AspNetCore.SwaggerUI@11.0.1",
+      "externalReferences": [
+        {
+          "url": "https://github.com/domaindrivendev/Swashbuckle.AspNetCore",
+          "type": "website"
+        },
+        {
+          "url": "https://github.com/domaindrivendev/Swashbuckle.AspNetCore.git",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/System.CodeDom@6.0.0",
+      "authors": [
+        {
+          "name": "Microsoft"
+        }
+      ],
+      "name": "System.CodeDom",
+      "version": "6.0.0",
+      "description": "Provides types that can be used to model the structure of a source code document and to output source code for that model in a supported language.\n\nCommonly Used Types:\nSystem.CodeDom.CodeObject\nSystem.CodeDom.Compiler.CodeDomProvider\nMicrosoft.CSharp.CSharpCodeProvider\nMicrosoft.VisualBasic.VBCodeProvider",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "2B911B7C9BC524C86562A26547DFC92A8C774ED5937993A4A22E8A9CA1B146151AEAEAF15E4271FF6FE6CF20AF634815AA1485A5A4C48D24ACF39B2A6BC3CF27"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "\u00A9 Microsoft Corporation. All rights reserved.",
+      "purl": "pkg:nuget/System.CodeDom@6.0.0",
+      "externalReferences": [
+        {
+          "url": "https://dot.net/",
+          "type": "website"
+        },
+        {
+          "url": "https://github.com/dotnet/runtime",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/System.Composition@10.0.1",
+      "authors": [
+        {
+          "name": "Microsoft"
+        }
+      ],
+      "name": "System.Composition",
+      "version": "10.0.1",
+      "description": "Provides a version of the Managed Extensibility Framework (MEF) that is lightweight and specifically optimized for high throughput scenarios, such as the web.",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "37A3488C2610A444A377A4D2165699C1B36B57B66E2D9B9506FFF9FD4BB25F6CF6CC8FB3AFD9666C25CC37D2046BA80A4AEE7AD60B068EF7845C03C2635BBA52"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "\u00A9 Microsoft Corporation. All rights reserved.",
+      "purl": "pkg:nuget/System.Composition@10.0.1",
+      "externalReferences": [
+        {
+          "url": "https://dot.net/",
+          "type": "website"
+        },
+        {
+          "url": "https://github.com/dotnet/dotnet",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/System.Composition.AttributedModel@10.0.1",
+      "authors": [
+        {
+          "name": "Microsoft"
+        }
+      ],
+      "name": "System.Composition.AttributedModel",
+      "version": "10.0.1",
+      "description": "Provides the foundational attributes that allow you to declare parts for composition, such as imports, exports, and metadata with the Managed Extensibility Framework (MEF).",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "D589CCE8BCBEA8A5BAD83193CFD130FAF698A41ED8DDDE91FA8C5A3A0749C29EAF9473FDA1436C2FB843D76FAE8281A1796720F0B77E5FADF023CFD76CB694C4"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "\u00A9 Microsoft Corporation. All rights reserved.",
+      "purl": "pkg:nuget/System.Composition.AttributedModel@10.0.1",
+      "externalReferences": [
+        {
+          "url": "https://dot.net/",
+          "type": "website"
+        },
+        {
+          "url": "https://github.com/dotnet/dotnet",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/System.Composition.Convention@10.0.1",
+      "authors": [
+        {
+          "name": "Microsoft"
+        }
+      ],
+      "name": "System.Composition.Convention",
+      "version": "10.0.1",
+      "description": "Provides types that support using Managed Extensibility Framework (MEF) with a convention-based configuration model.",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "FEE808382D48018576FB069A4AEB495CCBC07B97061BD6CFF9D2ADF681A25DD00527771416A25DC70409252783678390DB6D1A8FA11812B0DEC16C54A28D101D"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "\u00A9 Microsoft Corporation. All rights reserved.",
+      "purl": "pkg:nuget/System.Composition.Convention@10.0.1",
+      "externalReferences": [
+        {
+          "url": "https://dot.net/",
+          "type": "website"
+        },
+        {
+          "url": "https://github.com/dotnet/dotnet",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/System.Composition.Hosting@10.0.1",
+      "authors": [
+        {
+          "name": "Microsoft"
+        }
+      ],
+      "name": "System.Composition.Hosting",
+      "version": "10.0.1",
+      "description": "Provides Managed Extensibility Framework (MEF) types that are useful to developers of extensible applications, or hosts.",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "2D5C341A12BEEC824B78882082F361EF0BB723732438176AF8EDD2500DFBF2641E2CA8F047C125B0FBF2AB7AEA68EF9D7B7F29565D2816DD05CFF7D4FC9A31E0"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "\u00A9 Microsoft Corporation. All rights reserved.",
+      "purl": "pkg:nuget/System.Composition.Hosting@10.0.1",
+      "externalReferences": [
+        {
+          "url": "https://dot.net/",
+          "type": "website"
+        },
+        {
+          "url": "https://github.com/dotnet/dotnet",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/System.Composition.Runtime@10.0.1",
+      "authors": [
+        {
+          "name": "Microsoft"
+        }
+      ],
+      "name": "System.Composition.Runtime",
+      "version": "10.0.1",
+      "description": "Contains runtime components of the Managed Extensibility Framework (MEF).",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "1D87E17CA8AB6BFB28027D61DDEDE939CB4DC7959301931D1856C5E6B3B9E685D7473CC5B41A2E8D31231980B22558FC8CA7B319956F21936BD4DD9B9AA737B1"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "\u00A9 Microsoft Corporation. All rights reserved.",
+      "purl": "pkg:nuget/System.Composition.Runtime@10.0.1",
+      "externalReferences": [
+        {
+          "url": "https://dot.net/",
+          "type": "website"
+        },
+        {
+          "url": "https://github.com/dotnet/dotnet",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/System.Composition.TypedParts@10.0.1",
+      "authors": [
+        {
+          "name": "Microsoft"
+        }
+      ],
+      "name": "System.Composition.TypedParts",
+      "version": "10.0.1",
+      "description": "Provides container configuration and some extension methods for the Managed Extensibility Framework (MEF).",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "01F83308D7AD21F7CE58C9D1A36B3344669E57A6194E94B4CEB9198F9FFA05659A176AA01A5953B5938106266A039EED54352855435FFCB3F523A2EDD7192B03"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "\u00A9 Microsoft Corporation. All rights reserved.",
+      "purl": "pkg:nuget/System.Composition.TypedParts@10.0.1",
+      "externalReferences": [
+        {
+          "url": "https://dot.net/",
+          "type": "website"
+        },
+        {
+          "url": "https://github.com/dotnet/dotnet",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/System.Configuration.ConfigurationManager@11.0.1",
+      "authors": [
+        {
+          "name": "Microsoft"
+        }
+      ],
+      "name": "System.Configuration.ConfigurationManager",
+      "version": "11.0.1",
+      "description": "Provides types that support using XML configuration files (app.config). This package exists only to support migrating existing .NET Framework code that already uses System.Configuration. When writing new code, use another configuration system instead, such as Microsoft.Extensions.Configuration.",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "AAA45B8FAABEA3BEC9F982D6560176B3BB3347F6403A2D8A3F4B473D50DBAD9675E92C4E00C1564655B930A2B8E8C8776AC77ED925A0E762BF9B3939ACFDE64B"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "\u00A9 Microsoft Corporation. All rights reserved.",
+      "purl": "pkg:nuget/System.Configuration.ConfigurationManager@11.0.1",
+      "externalReferences": [
+        {
+          "url": "https://dot.net/",
+          "type": "website"
+        },
+        {
+          "url": "https://github.com/dotnet/dotnet",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/System.DirectoryServices@11.0.1",
+      "authors": [
+        {
+          "name": "Microsoft"
+        }
+      ],
+      "name": "System.DirectoryServices",
+      "version": "11.0.1",
+      "description": "Provides easy access to Active Directory Domain Services.\n\nCommonly Used Types:\nSystem.DirectoryServices.DirectoryEntry\nSystem.DirectoryServices.DirectorySearcher\nSystem.DirectoryServices.ActiveDirectory.ActiveDirectorySite\nSystem.DirectoryServices.ActiveDirectory.ApplicationPartition\nSystem.DirectoryServices.ActiveDirectory.DirectoryContext\nSystem.DirectoryServices.ActiveDirectory.DirectoryServer\nSystem.DirectoryServices.ActiveDirectory.Domain\nSystem.DirectoryServices.ActiveDirectory.DomainController",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "7401C4E59B2D77B0FB91A71750942FDE4B8369E825A24EE3CC48A39BF10862E126A779FC41339EA0B95BF853C36B76F348FA0FD767B8F7F5AB2603A2B96881EB"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "\u00A9 Microsoft Corporation. All rights reserved.",
+      "purl": "pkg:nuget/System.DirectoryServices@11.0.1",
+      "externalReferences": [
+        {
+          "url": "https://dot.net/",
+          "type": "website"
+        },
+        {
+          "url": "https://github.com/dotnet/dotnet",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/System.DirectoryServices.AccountManagement@11.0.1",
+      "authors": [
+        {
+          "name": "Microsoft"
+        }
+      ],
+      "name": "System.DirectoryServices.AccountManagement",
+      "version": "11.0.1",
+      "description": "Provides uniform access and manipulation of user, computer, and group security principals across the multiple principal stores: Active Directory Domain Services (AD DS), Active Directory Lightweight Directory Services (AD LDS), and Machine SAM (MSAM).",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "26C6C2EFA78AF80008FB860B1A5184EFFF8DAD7D84D3FF521632274C9945AF99BDD2A452E16F6FDF219C215E9A141758F1AE5F408A8AAE91EF77352FF91BAA18"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "\u00A9 Microsoft Corporation. All rights reserved.",
+      "purl": "pkg:nuget/System.DirectoryServices.AccountManagement@11.0.1",
+      "externalReferences": [
+        {
+          "url": "https://dot.net/",
+          "type": "website"
+        },
+        {
+          "url": "https://github.com/dotnet/dotnet",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/System.DirectoryServices.Protocols@11.0.1",
+      "authors": [
+        {
+          "name": "Microsoft"
+        }
+      ],
+      "name": "System.DirectoryServices.Protocols",
+      "version": "11.0.1",
+      "description": "Provides the methods defined in the Lightweight Directory Access Protocol (LDAP) version 3 (V3) and Directory Services Markup Language (DSML) version 2.0 (V2) standards.",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "78741975CD972535F9AFFE134C78D9411BEF72559F7F777F7E7F6914C128B507B23D05766341C3CE3080D8F389DB322B5836764417D256362AADFFE6026AD291"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "\u00A9 Microsoft Corporation. All rights reserved.",
+      "purl": "pkg:nuget/System.DirectoryServices.Protocols@11.0.1",
+      "externalReferences": [
+        {
+          "url": "https://dot.net/",
+          "type": "website"
+        },
+        {
+          "url": "https://github.com/dotnet/dotnet",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/System.Drawing.Common@6.0.0",
+      "authors": [
+        {
+          "name": "Microsoft"
+        }
+      ],
+      "name": "System.Drawing.Common",
+      "version": "6.0.0",
+      "description": "Provides access to GDI\u002B graphics functionality.\n\nCommonly Used Types:\nSystem.Drawing.Bitmap\nSystem.Drawing.BitmapData\nSystem.Drawing.Brush\nSystem.Drawing.Font\nSystem.Drawing.Graphics\nSystem.Drawing.Icon\n\nUnix support is disabled by default. See https://aka.ms/systemdrawingnonwindows for more information.",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "D61F0A3E01C3EAC15F13FC1BA04A2C7CE4EAC956400B2FAA361FECABD3836D49D5BD344F3985EE3D94CDC3F6A72B8E07E423CDB2965B4F5CA2222B5DE32988E4"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "\u00A9 Microsoft Corporation. All rights reserved.",
+      "purl": "pkg:nuget/System.Drawing.Common@6.0.0",
+      "externalReferences": [
+        {
+          "url": "https://dot.net/",
+          "type": "website"
+        },
+        {
+          "url": "https://github.com/dotnet/runtime",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/System.IdentityModel.Tokens.Jwt@8.25.0",
+      "authors": [
+        {
+          "name": "Microsoft"
+        }
+      ],
+      "name": "System.IdentityModel.Tokens.Jwt",
+      "version": "8.25.0",
+      "description": "Includes types that provide support for creating, serializing and validating JSON Web Tokens. As of IdentityModel 7x, this is a legacy tool that should be replaced with Microsoft.IdentityModel.JsonWebTokens.",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "C7FA9739DC14A7FC27F89A05C4F9119FA41C5873241C6BE8ACA51CE28760101BBBA976862851CF63890466CB1EC06AC39D325F0D3F798046CB98D0279FB0E6BE"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "\u00A9 Microsoft Corporation. All rights reserved.",
+      "purl": "pkg:nuget/System.IdentityModel.Tokens.Jwt@8.25.0",
+      "externalReferences": [
+        {
+          "url": "https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet",
+          "type": "website"
+        },
+        {
+          "url": "https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/System.IO.Packaging@8.0.1",
+      "authors": [
+        {
+          "name": "Microsoft"
+        }
+      ],
+      "name": "System.IO.Packaging",
+      "version": "8.0.1",
+      "description": "Provides classes that support storage of multiple data objects in a single container.",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "559920E9DE1958EBCD41E130587C655B14E453B133C32D0F5A5B2CDF58312C070EC31F225E7E0DC1B498EE291AC3954AFBC5608BD198C0A167E0DDDA3A337F2A"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "\u00A9 Microsoft Corporation. All rights reserved.",
+      "purl": "pkg:nuget/System.IO.Packaging@8.0.1",
+      "externalReferences": [
+        {
+          "url": "https://dot.net/",
+          "type": "website"
+        },
+        {
+          "url": "https://github.com/dotnet/runtime",
+          "type": "vcs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/System.Security.Cryptography.ProtectedData@11.0.1",
+      "authors": [
+        {
+          "name": "Microsoft"
+        }
+      ],
+      "name": "System.Security.Cryptography.ProtectedData",
+      "version": "11.0.1",
+      "description": "Provides access to Windows Data Protection Api.\n\nCommonly Used Types:\nSystem.Security.Cryptography.DataProtectionScope\nSystem.Security.Cryptography.ProtectedData",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "95723C05A5B007970658ECD3C9C90F4F6FBA17A025AFF5632CE912FB5B5BA3CAD57FD3F041CECA3C4BDE19101570DCE4A3A0E0EE06A8E6C1EFCFF13162B82AF5"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "\u00A9 Microsoft Corporation. All rights reserved.",
+      "purl": "pkg:nuget/System.Security.Cryptography.ProtectedData@11.0.1",
+      "externalReferences": [
+        {
+          "url": "https://dot.net/",
+          "type": "website"
+        },
+        {
+          "url": "https://github.com/dotnet/dotnet",
+          "type": "vcs"
+        }
+      ]
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "API.HR.Node@0.0.0",
+      "dependsOn": [
+        "pkg:nuget/ClosedXML@0.105.1",
+        "pkg:nuget/Fido2@4.3.3",
+        "pkg:nuget/Microsoft.AspNetCore.App.Internal.Assets@11.0.0",
+        "pkg:nuget/Microsoft.AspNetCore.Authentication.MicrosoftAccount@11.0.1",
+        "pkg:nuget/Microsoft.AspNetCore.Components.QuickGrid.EntityFrameworkAdapter@11.0.1",
+        "pkg:nuget/Microsoft.AspNetCore.Diagnostics.EntityFrameworkCore@11.0.1",
+        "pkg:nuget/Microsoft.AspNetCore.Identity.EntityFrameworkCore@11.0.1",
+        "pkg:nuget/Microsoft.Bcl.Cryptography@11.0.1",
+        "pkg:nuget/Microsoft.EntityFrameworkCore.Design@11.0.1",
+        "pkg:nuget/Microsoft.EntityFrameworkCore.SqlServer@11.0.1",
+        "pkg:nuget/Microsoft.EntityFrameworkCore.Tools@11.0.1",
+        "pkg:nuget/Microsoft.IdentityModel.Protocols.OpenIdConnect@8.25.0",
+        "pkg:nuget/QRCoder@1.9.0",
+        "pkg:nuget/QuestPDF@2026.9.2",
+        "pkg:nuget/SkiaSharp@4.159.0",
+        "pkg:nuget/SkiaSharp.NativeAssets.Linux.NoDependencies@4.159.0",
+        "pkg:nuget/Swashbuckle.AspNetCore@11.0.1",
+        "pkg:nuget/System.DirectoryServices.AccountManagement@11.0.1"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/ClosedXML.Parser@2.0.0",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:nuget/ClosedXML@0.105.1",
+      "dependsOn": [
+        "pkg:nuget/ClosedXML.Parser@2.0.0",
+        "pkg:nuget/DocumentFormat.OpenXml@3.1.1",
+        "pkg:nuget/ExcelNumberFormat@1.1.0",
+        "pkg:nuget/RBush.Signed@4.0.0",
+        "pkg:nuget/SixLabors.Fonts@1.0.0"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/DocumentFormat.OpenXml.Framework@3.1.1",
+      "dependsOn": [
+        "pkg:nuget/System.IO.Packaging@8.0.1"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/DocumentFormat.OpenXml@3.1.1",
+      "dependsOn": [
+        "pkg:nuget/DocumentFormat.OpenXml.Framework@3.1.1"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/ExcelNumberFormat@1.1.0",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:nuget/Fido2.Models@4.3.3",
+      "dependsOn": [
+        "pkg:nuget/Microsoft.Bcl.Memory@9.0.14"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/Fido2@4.3.3",
+      "dependsOn": [
+        "pkg:nuget/Fido2.Models@4.3.3",
+        "pkg:nuget/Microsoft.IdentityModel.JsonWebTokens@8.25.0",
+        "pkg:nuget/NSec.Cryptography@25.4.0"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/Humanizer.Core@3.0.10",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:nuget/libsodium@1.0.20.1",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.AspNetCore.App.Internal.Assets@11.0.0",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.AspNetCore.Authentication.MicrosoftAccount@11.0.1",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.AspNetCore.Components.QuickGrid.EntityFrameworkAdapter@11.0.1",
+      "dependsOn": [
+        "pkg:nuget/Microsoft.AspNetCore.Components.QuickGrid@11.0.1",
+        "pkg:nuget/Microsoft.EntityFrameworkCore@11.0.1"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.AspNetCore.Components.QuickGrid@11.0.1",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.AspNetCore.Diagnostics.EntityFrameworkCore@11.0.1",
+      "dependsOn": [
+        "pkg:nuget/Microsoft.EntityFrameworkCore.Relational@11.0.1"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.AspNetCore.Identity.EntityFrameworkCore@11.0.1",
+      "dependsOn": [
+        "pkg:nuget/Microsoft.EntityFrameworkCore.Relational@11.0.1"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.Bcl.Cryptography@11.0.1",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.Bcl.Memory@9.0.14",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.Build.Framework@18.9.6",
+      "dependsOn": [
+        "pkg:nuget/Microsoft.NET.StringTools@18.9.6"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.CodeAnalysis.Analyzers@5.9.0-1.26328.17",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.CodeAnalysis.Common@5.9.0",
+      "dependsOn": [
+        "pkg:nuget/Microsoft.CodeAnalysis.Analyzers@5.9.0-1.26328.17"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.CodeAnalysis.CSharp.Workspaces@5.9.0",
+      "dependsOn": [
+        "pkg:nuget/Humanizer.Core@3.0.10",
+        "pkg:nuget/Microsoft.CodeAnalysis.Analyzers@5.9.0-1.26328.17",
+        "pkg:nuget/Microsoft.CodeAnalysis.CSharp@5.9.0",
+        "pkg:nuget/Microsoft.CodeAnalysis.Common@5.9.0",
+        "pkg:nuget/Microsoft.CodeAnalysis.Workspaces.Common@5.9.0",
+        "pkg:nuget/System.Composition@10.0.1"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.CodeAnalysis.CSharp@5.9.0",
+      "dependsOn": [
+        "pkg:nuget/Microsoft.CodeAnalysis.Analyzers@5.9.0-1.26328.17",
+        "pkg:nuget/Microsoft.CodeAnalysis.Common@5.9.0"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.CodeAnalysis.Workspaces.Common@5.9.0",
+      "dependsOn": [
+        "pkg:nuget/Humanizer.Core@3.0.10",
+        "pkg:nuget/Microsoft.CodeAnalysis.Analyzers@5.9.0-1.26328.17",
+        "pkg:nuget/Microsoft.CodeAnalysis.Common@5.9.0",
+        "pkg:nuget/System.Composition@10.0.1"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.CodeAnalysis.Workspaces.MSBuild@5.9.0",
+      "dependsOn": [
+        "pkg:nuget/Humanizer.Core@3.0.10",
+        "pkg:nuget/Microsoft.Build.Framework@18.9.6",
+        "pkg:nuget/Microsoft.CodeAnalysis.Analyzers@5.9.0-1.26328.17",
+        "pkg:nuget/Microsoft.CodeAnalysis.Workspaces.Common@5.9.0",
+        "pkg:nuget/Microsoft.VisualStudio.SolutionPersistence@1.0.52",
+        "pkg:nuget/System.Composition@10.0.1"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.Data.SqlClient.Extensions.Abstractions@7.1.2",
+      "dependsOn": [
+        "pkg:nuget/Microsoft.Data.SqlClient.Internal.Logging@7.1.2"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.Data.SqlClient.Internal.Logging@7.1.2",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.Data.SqlClient.SNI.runtime@7.1.2",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.Data.SqlClient@7.1.2",
+      "dependsOn": [
+        "pkg:nuget/Microsoft.Bcl.Cryptography@11.0.1",
+        "pkg:nuget/Microsoft.Data.SqlClient.Extensions.Abstractions@7.1.2",
+        "pkg:nuget/Microsoft.Data.SqlClient.Internal.Logging@7.1.2",
+        "pkg:nuget/Microsoft.Data.SqlClient.SNI.runtime@7.1.2",
+        "pkg:nuget/Microsoft.IdentityModel.JsonWebTokens@8.25.0",
+        "pkg:nuget/Microsoft.IdentityModel.Protocols.OpenIdConnect@8.25.0",
+        "pkg:nuget/Microsoft.SqlServer.Server@1.0.0",
+        "pkg:nuget/System.Configuration.ConfigurationManager@11.0.1"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.EntityFrameworkCore.Abstractions@11.0.1",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.EntityFrameworkCore.Analyzers@11.0.1",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.EntityFrameworkCore.Design@11.0.1",
+      "dependsOn": [
+        "pkg:nuget/Humanizer.Core@3.0.10",
+        "pkg:nuget/Microsoft.Build.Framework@18.9.6",
+        "pkg:nuget/Microsoft.CodeAnalysis.CSharp@5.9.0",
+        "pkg:nuget/Microsoft.CodeAnalysis.CSharp.Workspaces@5.9.0",
+        "pkg:nuget/Microsoft.CodeAnalysis.Workspaces.MSBuild@5.9.0",
+        "pkg:nuget/Microsoft.EntityFrameworkCore.Relational@11.0.1",
+        "pkg:nuget/Microsoft.Extensions.DependencyModel@11.0.1",
+        "pkg:nuget/Mono.TextTemplating@3.0.0"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.EntityFrameworkCore.Relational@11.0.1",
+      "dependsOn": [
+        "pkg:nuget/Microsoft.EntityFrameworkCore@11.0.1"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.EntityFrameworkCore.SqlServer@11.0.1",
+      "dependsOn": [
+        "pkg:nuget/Microsoft.Data.SqlClient@7.1.2",
+        "pkg:nuget/Microsoft.EntityFrameworkCore.Relational@11.0.1"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.EntityFrameworkCore.Tools@11.0.1",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.EntityFrameworkCore@11.0.1",
+      "dependsOn": [
+        "pkg:nuget/Microsoft.EntityFrameworkCore.Abstractions@11.0.1",
+        "pkg:nuget/Microsoft.EntityFrameworkCore.Analyzers@11.0.1"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.Extensions.ApiDescription.Server@11.0.0",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.Extensions.DependencyModel@11.0.1",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.IdentityModel.Abstractions@8.25.0",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.IdentityModel.JsonWebTokens@8.25.0",
+      "dependsOn": [
+        "pkg:nuget/Microsoft.IdentityModel.Tokens@8.25.0"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.IdentityModel.Logging@8.25.0",
+      "dependsOn": [
+        "pkg:nuget/Microsoft.IdentityModel.Abstractions@8.25.0"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.IdentityModel.Protocols.OpenIdConnect@8.25.0",
+      "dependsOn": [
+        "pkg:nuget/Microsoft.IdentityModel.Protocols@8.25.0",
+        "pkg:nuget/System.IdentityModel.Tokens.Jwt@8.25.0"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.IdentityModel.Protocols@8.25.0",
+      "dependsOn": [
+        "pkg:nuget/Microsoft.IdentityModel.Tokens@8.25.0"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.IdentityModel.Tokens@8.25.0",
+      "dependsOn": [
+        "pkg:nuget/Microsoft.Bcl.Cryptography@11.0.1",
+        "pkg:nuget/Microsoft.IdentityModel.Logging@8.25.0"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.NET.StringTools@18.9.6",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.OpenApi@3.11.0",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.SqlServer.Server@1.0.0",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.VisualStudio.SolutionPersistence@1.0.52",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.Win32.SystemEvents@6.0.0",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:nuget/Mono.TextTemplating@3.0.0",
+      "dependsOn": [
+        "pkg:nuget/System.CodeDom@6.0.0"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/NSec.Cryptography@25.4.0",
+      "dependsOn": [
+        "pkg:nuget/libsodium@1.0.20.1"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/QRCoder@1.9.0",
+      "dependsOn": [
+        "pkg:nuget/System.Drawing.Common@6.0.0"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/QuestPDF@2026.9.2",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:nuget/RBush.Signed@4.0.0",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:nuget/SixLabors.Fonts@1.0.0",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:nuget/SkiaSharp.NativeAssets.Linux.NoDependencies@4.159.0",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:nuget/SkiaSharp.NativeAssets.macOS@4.159.0",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:nuget/SkiaSharp.NativeAssets.Win32@4.159.0",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:nuget/SkiaSharp@4.159.0",
+      "dependsOn": [
+        "pkg:nuget/SkiaSharp.NativeAssets.Win32@4.159.0",
+        "pkg:nuget/SkiaSharp.NativeAssets.macOS@4.159.0"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/Swashbuckle.AspNetCore.Swagger@11.0.1",
+      "dependsOn": [
+        "pkg:nuget/Microsoft.OpenApi@3.11.0"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/Swashbuckle.AspNetCore.SwaggerGen@11.0.1",
+      "dependsOn": [
+        "pkg:nuget/Swashbuckle.AspNetCore.Swagger@11.0.1"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/Swashbuckle.AspNetCore.SwaggerUI@11.0.1",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:nuget/Swashbuckle.AspNetCore@11.0.1",
+      "dependsOn": [
+        "pkg:nuget/Microsoft.Extensions.ApiDescription.Server@11.0.0",
+        "pkg:nuget/Swashbuckle.AspNetCore.Swagger@11.0.1",
+        "pkg:nuget/Swashbuckle.AspNetCore.SwaggerGen@11.0.1",
+        "pkg:nuget/Swashbuckle.AspNetCore.SwaggerUI@11.0.1"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/System.CodeDom@6.0.0",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:nuget/System.Composition.AttributedModel@10.0.1",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:nuget/System.Composition.Convention@10.0.1",
+      "dependsOn": [
+        "pkg:nuget/System.Composition.AttributedModel@10.0.1"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/System.Composition.Hosting@10.0.1",
+      "dependsOn": [
+        "pkg:nuget/System.Composition.Runtime@10.0.1"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/System.Composition.Runtime@10.0.1",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:nuget/System.Composition.TypedParts@10.0.1",
+      "dependsOn": [
+        "pkg:nuget/System.Composition.AttributedModel@10.0.1",
+        "pkg:nuget/System.Composition.Hosting@10.0.1",
+        "pkg:nuget/System.Composition.Runtime@10.0.1"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/System.Composition@10.0.1",
+      "dependsOn": [
+        "pkg:nuget/System.Composition.AttributedModel@10.0.1",
+        "pkg:nuget/System.Composition.Convention@10.0.1",
+        "pkg:nuget/System.Composition.Hosting@10.0.1",
+        "pkg:nuget/System.Composition.Runtime@10.0.1",
+        "pkg:nuget/System.Composition.TypedParts@10.0.1"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/System.Configuration.ConfigurationManager@11.0.1",
+      "dependsOn": [
+        "pkg:nuget/System.Security.Cryptography.ProtectedData@11.0.1"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/System.DirectoryServices.AccountManagement@11.0.1",
+      "dependsOn": [
+        "pkg:nuget/System.Configuration.ConfigurationManager@11.0.1",
+        "pkg:nuget/System.DirectoryServices@11.0.1",
+        "pkg:nuget/System.DirectoryServices.Protocols@11.0.1"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/System.DirectoryServices.Protocols@11.0.1",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:nuget/System.DirectoryServices@11.0.1",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:nuget/System.Drawing.Common@6.0.0",
+      "dependsOn": [
+        "pkg:nuget/Microsoft.Win32.SystemEvents@6.0.0"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/System.IdentityModel.Tokens.Jwt@8.25.0",
+      "dependsOn": [
+        "pkg:nuget/Microsoft.IdentityModel.JsonWebTokens@8.25.0",
+        "pkg:nuget/Microsoft.IdentityModel.Tokens@8.25.0"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/System.IO.Packaging@8.0.1",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:nuget/System.Security.Cryptography.ProtectedData@11.0.1",
+      "dependsOn": []
+    }
+  ]
+}

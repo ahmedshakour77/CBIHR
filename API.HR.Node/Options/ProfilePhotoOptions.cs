@@ -32,4 +32,12 @@ public sealed class ProfilePhotoOptions
     public int MaxDimension { get; set; } = 4096;
 
     public long MaxPixelCount { get; set; } = 25_000_000; // 25 Megapixels
+
+    // P0-08: identity-document scans (passport, residence, national card) arrive as camera
+    // photos, so they get their own, larger ceilings, still bounded against decode bombs.
+    public long DocumentMaxFileSizeBytes { get; set; } = 10 * 1024 * 1024; // 10 MB decoded
+
+    public int DocumentMaxDimension { get; set; } = 10_000;
+
+    public long DocumentMaxPixelCount { get; set; } = 40_000_000; // 40 Megapixels
 }

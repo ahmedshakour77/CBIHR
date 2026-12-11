@@ -1,8 +1,10 @@
 using System.Text;
 using API.HR.Node.Data;
 using API.HR.Node.Services.IdentityDocuments;
+using API.HR.Node.Services.Security;
 using API.HR.Node.Services.Storage;
 using FluentAssertions;
+using Moq;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
@@ -11,6 +13,20 @@ namespace API.HR.Node.Tests;
 
 public sealed class NationalCardTests
 {
+    /// <summary>Real intake pipeline (SkiaSharp sanitiser) with a scanner that reports Clean.</summary>
+    private static IDocumentImageIntake CreateIntake(IFileStorageService storage)
+    {
+        var options = Microsoft.Extensions.Options.Options.Create(new API.HR.Node.Options.ProfilePhotoOptions());
+        var processor = new API.HR.Node.Services.Images.SkiaImageProcessor(options, NullLogger<API.HR.Node.Services.Images.SkiaImageProcessor>.Instance);
+        var scanner = new Moq.Mock<IFileMalwareScanner>();
+        scanner.Setup(s => s.ScanAsync(Moq.It.IsAny<Stream>(), Moq.It.IsAny<string>(), Moq.It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new MalwareScanResult(MalwareScanStatus.Clean, "test"));
+        return new DocumentImageIntake(processor, scanner.Object, storage, options, NullLogger<DocumentImageIntake>.Instance);
+    }
+
+    /// <summary>Synthetic face placeholder (no real person).</summary>
+    private static byte[] SyntheticJpeg() => UploadValidationTests.CreateSampleImageStream("jpeg", 120, 160).ToArray();
+
     private static ApplicationDbContext CreateInMemoryDbContext()
     {
         var options = new DbContextOptionsBuilder<ApplicationDbContext>()
@@ -59,7 +75,7 @@ public sealed class NationalCardTests
         using var dbContext = CreateInMemoryDbContext();
         var storage = new InMemoryFileStorage();
         var logger = NullLogger<NationalCardService>.Instance;
-        var service = new NationalCardService(dbContext, storage, logger);
+        var service = new NationalCardService(dbContext, storage, logger, CreateIntake(storage));
 
         // 3 lines of 30 characters for Iraqi National Card TD1
         // Line 1: "I<IRQ1234567897<<<<<<<<<<<<<<<"
@@ -89,7 +105,7 @@ public sealed class NationalCardTests
         using var dbContext = CreateInMemoryDbContext();
         var storage = new InMemoryFileStorage();
         var logger = NullLogger<NationalCardService>.Instance;
-        var service = new NationalCardService(dbContext, storage, logger);
+        var service = new NationalCardService(dbContext, storage, logger, CreateIntake(storage));
 
         var employee = new Employee
         {
@@ -103,7 +119,7 @@ public sealed class NationalCardTests
         dbContext.Employees.Add(employee);
         await dbContext.SaveChangesAsync();
 
-        var dummyFaceBytes = Encoding.UTF8.GetBytes("fake_face_dg2_image_bytes");
+        var dummyFaceBytes = SyntheticJpeg();
         var base64Face = Convert.ToBase64String(dummyFaceBytes);
 
         var request = new NationalCardRegisterRequest
@@ -157,7 +173,7 @@ public sealed class NationalCardTests
         using var dbContext = CreateInMemoryDbContext();
         var storage = new InMemoryFileStorage();
         var logger = NullLogger<NationalCardService>.Instance;
-        var service = new NationalCardService(dbContext, storage, logger);
+        var service = new NationalCardService(dbContext, storage, logger, CreateIntake(storage));
 
         var employee = new Employee
         {
@@ -185,7 +201,7 @@ public sealed class NationalCardTests
             RawMrz = "IDIRQA602756424199285057919<<<9207075M3209066IRQ<<<<<<<<<<<5ALJBWRY<<AXHMD<<<<<<<<<<<<<<<<",
             IsBacAuthenticated = true,
             IsSodHashVerified = true,
-            FacePhotoBase64 = Convert.ToBase64String(Encoding.UTF8.GetBytes("fake_face_image_bytes"))
+            FacePhotoBase64 = Convert.ToBase64String(SyntheticJpeg())
         };
 
         var response = await service.RegisterOrUpdateAsync(2, flutterRequest, "FlutterApp");

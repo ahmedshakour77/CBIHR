@@ -1,3 +1,4 @@
+using API.HR.Node.Services.Logging;
 using System.Security.Claims;
 using API.HR.Node.Services.Audit;
 using Microsoft.AspNetCore.Mvc;
@@ -36,25 +37,30 @@ public static class UserActivityEndpoints
         {
             if (string.IsNullOrWhiteSpace(item.ActionTitle)) continue;
 
+            // P0-09 (SEC-LOG-03): the browser may only report UI events. Auth and Security
+            // events are written by the server alone, so a client cannot forge them
+            // (e.g. a fake USER_LOGOUT) or pollute the security trail.
             var cat = item.Category switch
             {
-                ActivityCategories.Auth => ActivityCategories.Auth,
                 ActivityCategories.Navigation => ActivityCategories.Navigation,
                 ActivityCategories.Dropdown => ActivityCategories.Dropdown,
                 ActivityCategories.Search => ActivityCategories.Search,
-                ActivityCategories.Security => ActivityCategories.Security,
                 _ => ActivityCategories.Click
             };
+
+            var clientCode = LogSanitizer.ForLog(item.ActionCode, 60) ?? "EVENT";
+            var actionCode = clientCode.StartsWith("UI_", StringComparison.Ordinal) ? clientCode : "UI_" + clientCode;
 
             activityService.RecordFromPrincipal(
                 principal: context.User,
                 category: cat,
-                actionCode: item.ActionCode ?? "UI_EVENT",
+                actionCode: actionCode,
                 actionTitle: item.ActionTitle,
                 pagePath: item.PagePath,
                 pageTitle: item.PageTitle,
                 elementLabel: item.ElementLabel,
-                valueText: item.ValueText,
+                // P0-05: defence in depth for older cached scripts: mask identifiers.
+                valueText: LogSanitizer.RedactIdentifiers(item.ValueText),
                 durationSeconds: item.DurationSeconds,
                 sessionId: item.SessionId,
                 ipAddress: ip,

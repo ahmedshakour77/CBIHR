@@ -15,6 +15,16 @@ public sealed record ProcessedImageResult(
     string ContentType,
     string Sha256Hash);
 
+/// <summary>Result of <see cref="IImageProcessor.SanitizeDocumentImageAsync"/>.</summary>
+public sealed record SanitizedImageResult(
+    bool IsValid,
+    string? ErrorMessage,
+    byte[]? Bytes = null,
+    string ContentType = "",
+    int Width = 0,
+    int Height = 0,
+    string Sha256Hash = "");
+
 public interface IImageProcessor
 {
     Task<ImageValidationResult> ValidateImageAsync(
@@ -27,5 +37,14 @@ public interface IImageProcessor
     Task<ProcessedImageResult> ProcessAndGenerateThumbnailAsync(
         Stream stream,
         string contentType,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// P0-08: validates an identity-document image (signature, size, single frame,
+    /// pixel/dimension ceilings) and returns a re-encoded copy without any metadata
+    /// (EXIF/GPS/XMP/ICC text), in the detected format.
+    /// </summary>
+    Task<SanitizedImageResult> SanitizeDocumentImageAsync(
+        byte[] data,
         CancellationToken cancellationToken = default);
 }

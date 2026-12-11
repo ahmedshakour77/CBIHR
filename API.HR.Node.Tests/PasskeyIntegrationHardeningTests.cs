@@ -1,3 +1,4 @@
+using AssertionOptions = Fido2NetLib.AssertionOptions;
 using System.Buffers.Text;
 using System.Security.Claims;
 using System.Text;

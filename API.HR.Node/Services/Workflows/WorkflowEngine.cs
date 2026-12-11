@@ -45,6 +45,14 @@ public class WorkflowEngine(
             throw new InvalidOperationException($"WORKFLOW_ALREADY_RUNNING: An active workflow instance already exists for {command.EntityType}:{command.EntityId}.");
         }
 
+        // P0-11 (SEC-BIZ-02): the start is atomic. Instance, timeline events and the first
+        // task commit together or not at all (a half-started instance used to stay
+        // Running with no task and block every restart). Joins a caller's transaction.
+        var ownsTransaction = dbContext.Database.CurrentTransaction is null;
+        await using var startTransaction = ownsTransaction
+            ? await dbContext.Database.BeginTransactionAsync(cancellationToken)
+            : null;
+
         // 4. Find Start Step
         var startStep = version.Steps.FirstOrDefault(s => s.IsStart)
             ?? version.Steps.OrderBy(s => s.SortOrder).First();
@@ -62,7 +70,16 @@ public class WorkflowEngine(
         };
 
         dbContext.WorkflowInstances.Add(instance);
-        await dbContext.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex)
+        {
+            // UX_WorkflowInstances_Entity_Running: a concurrent start for the same entity won.
+            dbContext.Entry(instance).State = EntityState.Detached;
+            throw new InvalidOperationException($"WORKFLOW_ALREADY_RUNNING: An active workflow instance already exists for {command.EntityType}:{command.EntityId}.", ex);
+        }
 
         // 6. Record WORKFLOW_STARTED event
         await timelineService.AppendEventAsync(
@@ -115,6 +132,11 @@ public class WorkflowEngine(
         if (targetStep.StepType is WorkflowStepType.HumanTask or WorkflowStepType.Review or WorkflowStepType.Approval)
         {
             await CreateTaskForStepAsync(instance, targetStep, command.InitiatorUserId, cancellationToken);
+        }
+
+        if (startTransaction is not null)
+        {
+            await startTransaction.CommitAsync(cancellationToken);
         }
 
         return new WorkflowStartResult(

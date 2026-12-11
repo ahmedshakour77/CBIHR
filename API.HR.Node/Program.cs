@@ -32,8 +32,7 @@ using Fido2NetLib;
 using QuestPDF.Infrastructure;
 using Microsoft.AspNetCore.RateLimiting;
 
-// Configure QuestPDF Community License and Font Resolution
-QuestPDF.Settings.License = LicenseType.Community;
+// QuestPDF font resolution
 QuestPDF.Settings.UseSystemFonts = true;
 QuestPDF.Settings.ThrowOnMissingFontFamilies = false;
 
@@ -46,6 +45,40 @@ var builder = WebApplication.CreateBuilder(args);
 if (!builder.Environment.IsDevelopment())
 {
     builder.Configuration.AddUserSecrets<Program>(optional: true);
+
+    // P0-02 (SEC-CFG-05): keep the standard precedence. Added last, user secrets would
+    // override environment variables, so a deployment (or an isolated test run) that sets
+    // ConnectionStrings__* through the environment could silently use a developer's
+    // stored connection string instead. Environment variables and command-line arguments
+    // are re-applied so they win again.
+    builder.Configuration.AddEnvironmentVariables();
+    builder.Configuration.AddCommandLine(args);
+}
+
+// P0-01 (LIC-01): the QuestPDF licence is a declared, auditable institutional decision,
+// not a hard-coded default. The Community licence excludes some organisations (see
+// Docs/Maturity/P0/P0_License_Compliance.md); outside Development the licence type MUST be
+// set explicitly ("Licensing:QuestPdf" = Community | Professional | Enterprise).
+{
+    var declaredQuestPdfLicense = builder.Configuration["Licensing:QuestPdf"];
+    if (string.IsNullOrWhiteSpace(declaredQuestPdfLicense))
+    {
+        if (!builder.Environment.IsDevelopment())
+        {
+            throw new InvalidOperationException(
+                "Licensing:QuestPdf is not configured. Set it to the licence the institution holds " +
+                "(Community, Professional or Enterprise) after confirming eligibility; see P0_License_Compliance.md.");
+        }
+
+        declaredQuestPdfLicense = nameof(LicenseType.Community);
+    }
+
+    if (!Enum.TryParse<LicenseType>(declaredQuestPdfLicense, ignoreCase: true, out var questPdfLicense))
+    {
+        throw new InvalidOperationException($"Licensing:QuestPdf has an unsupported value '{declaredQuestPdfLicense}'.");
+    }
+
+    QuestPDF.Settings.License = questPdfLicense;
 }
 
 // Disable Kestrel Server header for security
@@ -173,7 +206,9 @@ else
 {
     builder.Services.AddSingleton<IFileMalwareScanner, NullFileMalwareScanner>();
 }
-builder.Services.AddSingleton<IImageProcessor, ImageSharpProcessor>();
+builder.Services.AddSingleton<IImageProcessor, SkiaImageProcessor>();
+// P0-08: one validated, scanned, re-encoded path for identity-document images.
+builder.Services.AddScoped<IDocumentImageIntake, DocumentImageIntake>();
 builder.Services.AddScoped<IAuditLogger, AuditLogger>();
 builder.Services.AddSingleton<API.HR.Node.Services.Audit.UserActivityService>();
 builder.Services.AddSingleton<API.HR.Node.Services.Audit.IUserActivityService>(sp => sp.GetRequiredService<API.HR.Node.Services.Audit.UserActivityService>());
@@ -218,21 +253,78 @@ builder.Services.AddHttpClient<API.HR.Node.Services.Canva.ICanvaService, API.HR.
 builder.Services.AddSingleton<IAuthorizationHandler, PermissionAuthorizationHandler>();
 builder.Services.AddScoped<IClaimsTransformation, DatabaseClaimsTransformation>();
 builder.Services.AddScoped<IUserClaimsPrincipalFactory<ApplicationUser>, ApplicationUserClaimsPrincipalFactory>();
+// P0-07 (SEC-HTTP-01): X-Forwarded-* is honoured ONLY from trusted proxies. Previously the
+// trusted lists were cleared, so any client could spoof its IP (defeating per-IP rate
+// limits and audit IPs), the scheme, and the Host used to build verification links.
+// Default: loopback only (IIS / local reverse proxy / local tunnel). Remote proxies must be
+// listed in ReverseProxy:KnownProxies (IPs) or ReverseProxy:KnownNetworks (CIDR).
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
     options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost;
-    options.KnownIPNetworks.Clear();
-    options.KnownProxies.Clear();
+    options.ForwardLimit = builder.Configuration.GetValue<int?>("ReverseProxy:ForwardLimit") ?? 1;
+
+    foreach (var proxy in builder.Configuration.GetSection("ReverseProxy:KnownProxies").Get<string[]>() ?? [])
+    {
+        if (System.Net.IPAddress.TryParse(proxy, out var address))
+        {
+            options.KnownProxies.Add(address);
+        }
+    }
+
+    foreach (var network in builder.Configuration.GetSection("ReverseProxy:KnownNetworks").Get<string[]>() ?? [])
+    {
+        if (System.Net.IPNetwork.TryParse(network, out var parsed))
+        {
+            options.KnownIPNetworks.Add(parsed);
+        }
+    }
+
+    // A forwarded Host must still be one of ours (host-header injection protection).
+    var allowedHosts = (builder.Configuration["AllowedHosts"] ?? string.Empty)
+        .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        .Where(h => h != "*")
+        .ToList();
+    if (allowedHosts.Count > 0)
+    {
+        options.AllowedHosts = allowedHosts;
+    }
 });
+
+// P0-07 (SEC-HTTP-02): cookies are HttpOnly, Secure (outside Development) and SameSite=Lax.
+// "Unspecified" left cross-site requests carrying the session cookie in some browsers (CSRF).
+var cookieSecurePolicy = builder.Environment.IsDevelopment()
+    ? CookieSecurePolicy.SameAsRequest
+    : CookieSecurePolicy.Always;
 
 builder.Services.Configure<CookiePolicyOptions>(options =>
 {
-    options.MinimumSameSitePolicy = SameSiteMode.Unspecified;
+    options.MinimumSameSitePolicy = SameSiteMode.Lax;
+    options.HttpOnly = Microsoft.AspNetCore.CookiePolicy.HttpOnlyPolicy.Always;
+    options.Secure = cookieSecurePolicy;
 });
 builder.Services.AddAntiforgery(options =>
 {
     options.HeaderName = "RequestVerificationToken";
-    options.Cookie.SameSite = SameSiteMode.Unspecified;
+    options.Cookie.SameSite = SameSiteMode.Strict;
+    options.Cookie.SecurePolicy = cookieSecurePolicy;
+    options.Cookie.HttpOnly = true;
+});
+
+// P0-07: explicit request size ceilings (were implicit framework defaults).
+builder.WebHost.ConfigureKestrel(options =>
+{
+    options.Limits.MaxRequestBodySize = builder.Configuration.GetValue<long?>("Security:MaxRequestBodyBytes") ?? 30L * 1024 * 1024;
+    options.Limits.MaxRequestHeadersTotalSize = 64 * 1024;
+});
+builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(options =>
+{
+    options.MultipartBodyLengthLimit = builder.Configuration.GetValue<long?>("Security:MaxMultipartBodyBytes") ?? 25L * 1024 * 1024;
+    options.ValueCountLimit = 2048;
+});
+builder.Services.AddHsts(options =>
+{
+    options.MaxAge = TimeSpan.FromDays(365);
+    options.IncludeSubDomains = false; // internal *.aml.lan hosts are not all HTTPS-only
 });
 
 // General Workflow Engine DI Registrations
@@ -246,6 +338,14 @@ builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddScoped<IWorkflowEngine, WorkflowEngine>();
 
 // Passkey Server-Side Challenge Store & 2-Minute Admin Magic Login Store
+// P0-04: server-side refresh token sessions (rotation, replay detection, revocation).
+builder.Services.AddOptions<ApiSessionOptions>()
+    .Bind(builder.Configuration.GetSection(ApiSessionOptions.SectionName))
+    .Validate(o => o.IsValid(out _), "Authentication:Sessions is invalid (lifetimes must be positive, absolute >= idle, absolute <= 90 days).")
+    .ValidateOnStart();
+builder.Services.AddScoped<IRefreshTokenService, RefreshTokenService>();
+builder.Services.AddHostedService<RefreshTokenMaintenanceService>();
+
 builder.Services.AddSingleton<IPasskeyChallengeStore, PasskeyChallengeStore>();
 builder.Services.AddSingleton<IMagicLoginService, MagicLoginService>();
 
@@ -356,7 +456,7 @@ if (!string.IsNullOrEmpty(msClientId) && !string.IsNullOrEmpty(msClientSecret))
         options.ClientId = msClientId;
         options.ClientSecret = msClientSecret;
         options.CorrelationCookie.SameSite = SameSiteMode.Lax;
-        options.CorrelationCookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+        options.CorrelationCookie.SecurePolicy = cookieSecurePolicy;
         options.Events.OnRedirectToAuthorizationEndpoint = context =>
         {
             var redirectUri = context.RedirectUri;
@@ -521,13 +621,11 @@ builder.Services.AddDbContext<ApplicationDbContext>((services, options) =>
 {
     options.UseSqlServer(connectionString);
     options.AddInterceptors(services.GetRequiredService<ActionLoggingInterceptor>());
-    options.ConfigureWarnings(w => w.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.RelationalEventId.PendingModelChangesWarning));
 });
 builder.Services.AddDbContextFactory<ApplicationDbContext>((services, options) =>
 {
     options.UseSqlServer(connectionString);
     options.AddInterceptors(services.GetRequiredService<ActionLoggingInterceptor>());
-    options.ConfigureWarnings(w => w.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.RelationalEventId.PendingModelChangesWarning));
 }, ServiceLifetime.Scoped);
 
 builder.Services.AddQuickGridEntityFrameworkAdapter();
@@ -558,9 +656,58 @@ builder.Services.AddIdentityCore<ApplicationUser>(options =>
 builder.Services.Configure<SecurityStampValidatorOptions>(options =>
     options.ValidationInterval = TimeSpan.FromMinutes(1));
 
+// P0-04 (SEC-SESS-03): browser session idle and absolute timeouts (configurable).
+var cookieIdleTimeout = TimeSpan.FromMinutes(builder.Configuration.GetValue<int?>("Authentication:Cookie:IdleTimeoutMinutes") ?? 60);
+var cookieAbsoluteTimeout = TimeSpan.FromHours(builder.Configuration.GetValue<int?>("Authentication:Cookie:AbsoluteTimeoutHours") ?? 12);
+
 builder.Services.ConfigureApplicationCookie(options =>
 {
-    options.Cookie.SameSite = SameSiteMode.Unspecified;
+    options.Cookie.SameSite = SameSiteMode.Lax;
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SecurePolicy = cookieSecurePolicy;
+    options.ExpireTimeSpan = cookieIdleTimeout;
+    options.SlidingExpiration = true;
+
+    // Absolute lifetime: however active, a browser session must re-authenticate after
+    // AbsoluteTimeoutHours. Chained in front of Identity's security-stamp validation.
+    // IssuedUtc is reset on every sliding renewal, so the original sign-in instant is kept
+    // in the ticket's properties (preserved across renewals).
+    const string authTimeKey = "hr_auth_time";
+    var originalSigningIn = options.Events.OnSigningIn;
+    options.Events.OnSigningIn = async context =>
+    {
+        if (!context.Properties.Items.ContainsKey(authTimeKey))
+        {
+            context.Properties.Items[authTimeKey] = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        if (originalSigningIn is not null)
+        {
+            await originalSigningIn(context);
+        }
+    };
+
+    var stampValidation = options.Events.OnValidatePrincipal;
+    options.Events.OnValidatePrincipal = async context =>
+    {
+        var signedInAt = context.Properties.Items.TryGetValue(authTimeKey, out var raw) &&
+                         long.TryParse(raw, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var unix)
+            ? DateTimeOffset.FromUnixTimeSeconds(unix)
+            : context.Properties.IssuedUtc;
+
+        if (signedInAt is { } issued &&
+            DateTimeOffset.UtcNow - issued > cookieAbsoluteTimeout)
+        {
+            context.RejectPrincipal();
+            await context.HttpContext.SignOutAsync(IdentityConstants.ApplicationScheme);
+            return;
+        }
+
+        if (stampValidation is not null)
+        {
+            await stampValidation(context);
+        }
+    };
     options.Events.OnRedirectToLogin = context =>
     {
         if (context.Request.Path.StartsWithSegments("/api"))
@@ -652,13 +799,16 @@ app.Use(async (context, next) =>
     // Map tiles come from several HTTPS tile servers, hence img-src https:.
     context.Response.Headers.Append("Content-Security-Policy", string.Join("; ",
         "default-src 'self'",
-        "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' 'unsafe-eval'",
+        // P0-07 (SEC-HTTP-03): 'unsafe-eval' removed (no bundled script needs it; the only
+        // new Function() is webpack's guarded globalThis fallback in tesseract's worker).
+        // 'unsafe-inline' remains: see P0_Residual_Risks.md (RR-HTTP-01).
+        "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'",
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
         "font-src 'self' data: https://fonts.gstatic.com",
         "img-src 'self' data: blob: https:",
         isDevEnvironment
             ? "connect-src 'self' ws: wss: blob: data: http://localhost:* https://localhost:*"
-            : "connect-src 'self' ws: wss: blob: data:",
+            : "connect-src 'self' wss: blob: data:",
         "frame-src 'self' blob:",
         "worker-src 'self' blob:",
         "object-src 'none'",
@@ -694,32 +844,40 @@ app.MapRazorComponents<App>()
 
 // Add additional endpoints required by the Identity /Account Razor components.
 app.MapAdditionalIdentityEndpoints();
-app.MapAuthEndpoints();
-app.MapPasskeyEndpoints();
-app.MapEmployeeEndpoints();
-app.MapEmployeeProfilePhotoEndpoints();
-app.MapEmployeeImportEndpoints();
-app.MapExcelImportEndpoints();
-app.MapEmployeeStatisticsEndpoints();
-app.MapAppreciationLetterImportEndpoints();
-app.MapLeaveEndpoints();
-app.MapWorkflowEndpoints();
-app.MapWorkContinuationEndpoints();
-app.MapNotificationEndpoints();
-app.MapEmployeeDossierPdfEndpoints();
-app.MapCareerMovementEndpoints();
-app.MapCourseEndpoints();
-app.MapEmployeeCivilDataEndpoints();
-app.MapSalaryScaleEndpoints();
-app.MapCanvaEndpoints();
-app.MapEmployeeFeedbackEndpoints();
-app.MapEmployeeResidenceEndpoints();
-app.MapNationalCardEndpoints();
-app.MapEmployeePassportEndpoints();
-app.MapEmployeeDocumentsEndpoints();
-app.MapUserActivityEndpoints();
+// P0-03 (SEC-AUTHZ-14): deny by default. Every API endpoint requires an authenticated
+// caller (bearer or cookie) unless it explicitly opts out with AllowAnonymous
+// (sign-in, refresh, logout, passkey login, OAuth callback, connectivity probe).
+var api = app.MapGroup(string.Empty)
+    .RequireAuthorization(AuthorizationPolicies.ApiBearer);
 
-app.MapGet("/api/network/aml-connectivity", (API.HR.Node.Services.Network.IAmlConnectivityService net) =>
-    Results.Ok(new { isConnected = net.IsAmlConnected }));
+api.MapAuthEndpoints();
+api.MapPasskeyEndpoints();
+api.MapEmployeeEndpoints();
+api.MapEmployeeProfilePhotoEndpoints();
+api.MapEmployeeImportEndpoints();
+api.MapExcelImportEndpoints();
+api.MapEmployeeStatisticsEndpoints();
+api.MapAppreciationLetterImportEndpoints();
+api.MapLeaveEndpoints();
+api.MapWorkflowEndpoints();
+api.MapWorkContinuationEndpoints();
+api.MapNotificationEndpoints();
+api.MapEmployeeDossierPdfEndpoints();
+api.MapCareerMovementEndpoints();
+api.MapCourseEndpoints();
+api.MapEmployeeCivilDataEndpoints();
+api.MapSalaryScaleEndpoints();
+api.MapCanvaEndpoints();
+api.MapEmployeeFeedbackEndpoints();
+api.MapEmployeeResidenceEndpoints();
+api.MapNationalCardEndpoints();
+api.MapEmployeePassportEndpoints();
+api.MapEmployeeDocumentsEndpoints();
+api.MapUserActivityEndpoints();
+
+// Pre-login probe (decides whether domain sign-in is offered): deliberately anonymous.
+api.MapGet("/api/network/aml-connectivity", (API.HR.Node.Services.Network.IAmlConnectivityService net) =>
+    Results.Ok(new { isConnected = net.IsAmlConnected }))
+    .AllowAnonymous();
 
 app.Run();

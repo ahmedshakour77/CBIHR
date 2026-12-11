@@ -279,8 +279,8 @@ public static class EmployeeProfilePhotoEndpoints
         if (user.HasPermission(Permissions.EmployeesEdit) || user.HasPermission(Permissions.GalleryEdit))
             return true;
 
-        if (PhotoReaderRoles.Any(user.IsInRole))
-            return true;
+        // P0-03 (SEC-AUTHZ-09): read-only roles (PhotoReaderRoles) no longer modify other
+        // employees' photos; writing requires an Edit permission or ownership.
 
         var claimEmpId = user.FindFirst("employee_id")?.Value;
         if (!string.IsNullOrWhiteSpace(claimEmpId) && claimEmpId.Equals(targetEmployeeID, StringComparison.OrdinalIgnoreCase))
@@ -310,8 +310,8 @@ public static class EmployeeProfilePhotoEndpoints
         if (user.HasPermission(Permissions.EmployeesEdit) || user.HasPermission(Permissions.GalleryEdit))
             return true;
 
-        if (PhotoReaderRoles.Any(user.IsInRole))
-            return true;
+        // P0-03 (SEC-AUTHZ-09): read-only roles (PhotoReaderRoles) no longer modify other
+        // employees' photos; writing requires an Edit permission or ownership.
 
         var claimEmpId = user.FindFirst("employee_id")?.Value;
         if (!string.IsNullOrWhiteSpace(claimEmpId) && claimEmpId.Equals(targetEmployeeID, StringComparison.OrdinalIgnoreCase))

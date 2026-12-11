@@ -43,7 +43,7 @@ public sealed class ActiveDirectoryAuthService : IActiveDirectoryAuthService
             if (isValid)
             {
                 userInfo = new AdUserInfo(cleanUsername, $"{cleanUsername}@{_domain}", cleanUsername);
-                _logger.LogInformation("[AD Auth] Credentials validated successfully for user '{CleanUsername}'. Domain Email: '{Email}'", cleanUsername, userInfo.Email);
+                _logger.LogInformation("[AD Auth] Credentials validated successfully for user '{CleanUsername}'. Domain Email: '{Email}'", cleanUsername, API.HR.Node.Services.Logging.LogSanitizer.MaskEmail(userInfo.Email));
                 return true;
             }
             else

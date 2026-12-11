@@ -349,5 +349,9 @@ public static class EmployeeResidenceEndpoints
         return user?.EmployeeID;
     }
 
-    private static bool IsStaff(ClaimsPrincipal principal) => StaffRoles.IsStaff(principal);
+    // P0-03 (SEC-AUTHZ-03): reading another employee's residence (home address,
+    // coordinates, card images) requires Residences.View. The former "staff"
+    // check passed for every employee.
+    private static bool IsStaff(ClaimsPrincipal principal) =>
+        PermissionResolver.HasPermission(principal, Permissions.ResidencesView);
 }

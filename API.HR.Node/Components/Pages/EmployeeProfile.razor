@@ -6769,7 +6769,9 @@
             || API.HR.Node.Security.PermissionResolver.HasPermission(currentUser, API.HR.Node.Security.Permissions.EmployeesEdit);
         canEditEmployees = isAdmin
             || API.HR.Node.Security.PermissionResolver.HasPermission(currentUser, API.HR.Node.Security.Permissions.EmployeesEdit);
-        isStaff = canViewEmployees || API.HR.Node.Security.StaffRoles.IsStaff(currentUser);
+        // P0-03 (SEC-AUTHZ-06): opening ANOTHER employee's file requires Employees.View/Edit.
+        // The former StaffRoles.IsStaff fallback was true for every employee (IDOR).
+        isStaff = canViewEmployees;
         canExportPdf = isAdmin
             || API.HR.Node.Security.StaffRoles.All.Any(currentUser.IsInRole)
             || canViewEmployees
@@ -9357,7 +9359,7 @@
         }
         catch (Exception ex)
         {
-            Logger.LogError(ex, "Error generating magic link for employee email {Email}", cleanEmail);
+            Logger.LogError(ex, "Error generating magic link for employee email {Email}", API.HR.Node.Services.Logging.LogSanitizer.MaskEmail(cleanEmail));
             Toast.Danger("حدث خطأ أثناء توليد رابط الدخول السريع.");
         }
     }
@@ -9529,8 +9531,11 @@
         newTxAmount = 0m;
         newTxDescription = null;
         newTxReference = null;
-        showAddTransactionModal = true;
+        newTxIdempotencyKey = Guid.NewGuid().ToString("N"); showAddTransactionModal = true;
     }
+
+    // P0-11: one key per opened dialog, so a double click records the movement once.
+    private string? newTxIdempotencyKey;
 
     private void OpenQuickTransaction(FinancialTransactionType type)
     {
@@ -9539,7 +9544,7 @@
         newTxAmount = 0m;
         newTxDescription = type == FinancialTransactionType.Deposit ? "إيداع سريع" : "سحب سريع";
         newTxReference = null;
-        showAddTransactionModal = true;
+        newTxIdempotencyKey = Guid.NewGuid().ToString("N"); showAddTransactionModal = true;
     }
 
     private async Task SaveNewTransactionAsync()
@@ -9559,7 +9564,8 @@
                 newTxDescription,
                 newTxReference,
                 DateTime.UtcNow,
-                username);
+                username,
+                idempotencyKey: newTxIdempotencyKey);
 
             await LoadFinancialData(employee.Id);
             showAddTransactionModal = false;

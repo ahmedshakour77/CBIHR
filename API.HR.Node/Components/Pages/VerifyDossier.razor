@@ -501,7 +501,7 @@
         }
         catch (Exception ex)
         {
-            Logger.LogError(ex, "Error verifying dossier token {Token}", Token);
+            Logger.LogError(ex, "Error verifying dossier token {Token}", API.HR.Node.Services.Logging.LogSanitizer.Fingerprint(Token));
         }
         finally
         {

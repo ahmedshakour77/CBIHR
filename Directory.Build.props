@@ -1,0 +1,18 @@
+<Project>
+  <!--
+    P0-10 / P0-12: repository-wide supply-chain settings.
+    * NuGet Audit checks direct AND transitive packages on every restore.
+    * High / critical advisories fail the build (NU1903 / NU1904); low / moderate stay warnings.
+    * Lock files pin the full dependency graph; CI restores with locked mode so an
+      unreviewed transitive change cannot slip in.
+    No licence checks are bypassed or disabled here.
+  -->
+  <PropertyGroup>
+    <NuGetAudit>true</NuGetAudit>
+    <NuGetAuditMode>all</NuGetAuditMode>
+    <NuGetAuditLevel>low</NuGetAuditLevel>
+    <WarningsAsErrors>$(WarningsAsErrors);NU1903;NU1904</WarningsAsErrors>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <RestoreLockedMode Condition="'$(ContinuousIntegrationBuild)' == 'true'">true</RestoreLockedMode>
+  </PropertyGroup>
+</Project>

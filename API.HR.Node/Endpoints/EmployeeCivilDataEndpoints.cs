@@ -98,7 +98,7 @@ public static class EmployeeCivilDataEndpoints
             }
             catch (Exception ex)
             {
-                return Results.BadRequest(new { message = ex.Message });
+                return Results.BadRequest(new { message = SafeErrorMessage.For(ex) });
             }
         })
         .DisableAntiforgery()

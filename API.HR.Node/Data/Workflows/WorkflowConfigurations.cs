@@ -76,6 +76,11 @@ public class WorkflowInstanceConfiguration : IEntityTypeConfiguration<WorkflowIn
 
         // Fast lookup by business entity
         builder.HasIndex(i => new { i.EntityType, i.EntityId });
+        // P0-11: one RUNNING instance per entity, enforced by the database
+        // (StartAsync's check-then-insert allowed two concurrent starts).
+        builder.HasIndex(i => new { i.EntityType, i.EntityId }, "UX_WorkflowInstances_Entity_Running")
+            .IsUnique()
+            .HasFilter("[Status] = 0");
         builder.HasIndex(i => new { i.WorkflowVersionId, i.Status });
         builder.HasIndex(i => i.InitiatorUserId);
 

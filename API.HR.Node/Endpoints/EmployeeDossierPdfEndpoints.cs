@@ -91,7 +91,19 @@ public static class EmployeeDossierPdfEndpoints
             return Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "Forbidden", detail: "تنزيل الملف الوظيفي (PDF) متاح للأدوار الإدارية فقط وغير متاح لدور الموظف.");
         }
 
-        var baseUrl = $"{httpContext.Request.Scheme}://{httpContext.Request.Host}{httpContext.Request.PathBase}";
+        // P0-03 (SEC-AUTHZ-07): exporting ANOTHER employee's full dossier needs Employees.View.
+        // Dashboard.View / Reports.View (aggregate permissions) no longer suffice.
+        var currentEmpId = user.FindFirst("employee_id")?.Value;
+        if (string.IsNullOrWhiteSpace(currentEmpId))
+        {
+            currentEmpId = (await userManager.GetUserAsync(user))?.EmployeeID;
+        }
+        if (!RecordAccess.CanAccessEmployee(user, currentEmpId, employeeID, Permissions.EmployeesView))
+        {
+            return Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "Forbidden", detail: "غير مصرح لك بتصدير الملف الوظيفي لهذا الموظف.");
+        }
+
+        var baseUrl =$"{httpContext.Request.Scheme}://{httpContext.Request.Host}{httpContext.Request.PathBase}";
 
         try
         {

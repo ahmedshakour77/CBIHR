@@ -136,7 +136,7 @@ public static class NationalCardEndpoints
             }
             catch (Exception ex)
             {
-                return Results.Problem(detail: ex.Message, title: "فشل تسجيل البطاقة الوطنية للمستخدم الحالي");
+                return Results.Problem(detail: SafeErrorMessage.For(ex), title: "فشل تسجيل البطاقة الوطنية للمستخدم الحالي");
             }
         })
         .WithName("RegisterMyNationalCard")
@@ -195,7 +195,7 @@ public static class NationalCardEndpoints
             }
             catch (Exception ex)
             {
-                return Results.Problem(detail: ex.Message, title: "فشل تسجيل البطاقة الوطنية للمستخدم الحالي");
+                return Results.Problem(detail: SafeErrorMessage.For(ex), title: "فشل تسجيل البطاقة الوطنية للمستخدم الحالي");
             }
         })
         .RequireAuthorization(AuthorizationPolicies.ApiBearer)
@@ -241,7 +241,10 @@ public static class NationalCardEndpoints
             Employee? targetEmployee;
             if (int.TryParse(idOrNumber, out var numericId))
             {
-                targetEmployee = await db.Employees.FirstOrDefaultAsync(e => e.Id == numericId || e.EmployeeID == idOrNumber, ct);
+                // Prefer the employee number; fall back to the database id only when no
+                // employee carries that number (avoids Id/EmployeeID collisions, SEC-AUTHZ-05).
+                targetEmployee = await db.Employees.FirstOrDefaultAsync(e => e.EmployeeID == idOrNumber, ct)
+                    ?? await db.Employees.FirstOrDefaultAsync(e => e.Id == numericId, ct);
             }
             else
             {
@@ -253,8 +256,9 @@ public static class NationalCardEndpoints
                 return Results.NotFound(new { message = $"الموظف المحدد بالمعرّف '{idOrNumber}' غير موجود في النظام." });
             }
 
-            // Authorization: If not Admin/Staff, user can ONLY register for their own employee record
-            if (!StaffRoles.IsStaff(principal))
+            // Authorization (P0-03, SEC-AUTHZ-04): without NationalCards.Edit a user can ONLY
+            // register their own card. The former StaffRoles check passed for every employee.
+            if (!PermissionResolver.HasPermission(principal, Permissions.NationalCardsEdit))
             {
                 var currentEmployee = await ResolveCurrentEmployeeAsync(principal, userManager, db, ct);
                 if (currentEmployee is null || currentEmployee.Id != targetEmployee.Id)
@@ -282,7 +286,7 @@ public static class NationalCardEndpoints
             }
             catch (Exception ex)
             {
-                return Results.Problem(detail: ex.Message, title: "فشل تسجيل البطاقة الوطنية الموحدة");
+                return Results.Problem(detail: SafeErrorMessage.For(ex), title: "فشل تسجيل البطاقة الوطنية الموحدة");
             }
         })
         .WithName("RegisterEmployeeNationalCard")
@@ -443,11 +447,9 @@ public static class NationalCardEndpoints
             return null;
         }
 
-        if (int.TryParse(empNumber, out var parsedIntId))
-        {
-            return await db.Employees.FirstOrDefaultAsync(e => e.Id == parsedIntId || e.EmployeeID == empNumber, ct);
-        }
-
+        // The caller's identity is their employee NUMBER only. Matching the database Id
+        // as well let a user whose number equals another employee's Id resolve to
+        // that employee and pass ownership checks (SEC-AUTHZ-05).
         return await db.Employees.FirstOrDefaultAsync(e => e.EmployeeID == empNumber, ct);
     }
 }

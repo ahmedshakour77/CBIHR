@@ -20,7 +20,11 @@ public static class WorkflowEndpoints
         // 1. Start Workflow Instance
         group.MapPost("/workflows/{workflowCode}/start", StartWorkflow)
             .WithName("StartWorkflow")
-            .WithSummary("Starts a new workflow instance for a given entity.");
+            .WithSummary("Starts a new workflow instance for a given entity.")
+            // P0-03 (SEC-AUTHZ-10): any user could start any workflow for any entity
+            // (blocking legitimate requests with WORKFLOW_ALREADY_RUNNING). Self-service
+            // requests use their dedicated endpoints (e.g. /api/requests/work-continuation).
+            .RequireAuthorization(Permissions.WorkflowsEdit);
 
         // 2. Execute Action on Workflow Instance
         group.MapPost("/workflow-instances/{id:long}/actions/{actionCode}", ExecuteWorkflowAction)
@@ -79,17 +83,18 @@ public static class WorkflowEndpoints
         group.MapPost("/workflow-definitions", CreateDefinition)
             .WithName("CreateWorkflowDefinition")
             .WithSummary("Creates a new database-driven workflow definition.")
-            .RequireAuthorization(Permissions.WorkflowsEdit);
+            // P0-03 (SEC-AUTHZ-11): defining workflows is administration, not operation.
+            .RequireAuthorization(AuthorizationPolicies.ManageWorkflows);
 
         group.MapPost("/workflow-definitions/{code}/versions", CreateVersion)
             .WithName("CreateWorkflowVersion")
             .WithSummary("Creates a new draft version for a workflow definition.")
-            .RequireAuthorization(Permissions.WorkflowsEdit);
+            .RequireAuthorization(AuthorizationPolicies.ManageWorkflows);
 
         group.MapPost("/workflow-versions/{versionId:long}/publish", PublishVersion)
             .WithName("PublishWorkflowVersion")
             .WithSummary("Publishes a draft workflow version, making it active for new instances.")
-            .RequireAuthorization(Permissions.WorkflowsEdit);
+            .RequireAuthorization(AuthorizationPolicies.ManageWorkflows);
 
         return endpoints;
     }
@@ -166,6 +171,11 @@ public static class WorkflowEndpoints
         catch (InvalidOperationException ex) when (ex.Message.Contains("WORKFLOW_CONCURRENCY_CONFLICT"))
         {
             return Results.Conflict(new { code = "WORKFLOW_CONCURRENCY_CONFLICT", error = ex.Message });
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // P0-11 (SEC-BIZ-03): two simultaneous approvals: the loser gets 409, not 500.
+            return Results.Conflict(new { code = "WORKFLOW_CONCURRENCY_CONFLICT", error = "The workflow was changed by another user. Reload and try again." });
         }
         catch (InvalidOperationException ex)
         {
@@ -369,6 +379,7 @@ public static class WorkflowEndpoints
         ClaimsPrincipal principal,
         ApplicationDbContext dbContext,
         IWorkflowTimelineService timelineService,
+        IWorkflowAuthorizationService workflowAuthorization,
         CancellationToken cancellationToken)
     {
         var task = await dbContext.WorkflowTasks
@@ -376,6 +387,24 @@ public static class WorkflowEndpoints
             .FirstOrDefaultAsync(t => t.Id == id, cancellationToken);
 
         if (task == null) return Results.NotFound(new { error = "Workflow task not found." });
+
+        // P0-03 (SEC-AUTHZ-12): reassignment is limited to tasks the caller may see,
+        // and only open tasks can move (a completed decision cannot be re-routed).
+        if (!await workflowAuthorization.CanViewTaskAsync(principal, task, cancellationToken))
+        {
+            return Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "Forbidden");
+        }
+
+        if (task.Status is not (WorkflowTaskStatus.Pending or WorkflowTaskStatus.Assigned or WorkflowTaskStatus.InProgress))
+        {
+            return Results.Conflict(new { error = "Only open workflow tasks can be reassigned." });
+        }
+
+        if (string.IsNullOrWhiteSpace(request.TargetUserId) ||
+            !await dbContext.Users.AnyAsync(u => u.Id == request.TargetUserId, cancellationToken))
+        {
+            return Results.BadRequest(new { error = "Target user does not exist." });
+        }
 
         var previousUserId = task.AssignedUserId;
         task.ReassignedFromUserId = previousUserId;
@@ -526,6 +555,13 @@ public static class WorkflowEndpoints
 
         if (version == null) return Results.NotFound(new { error = "Workflow version not found." });
 
+        // P0-11 (SEC-BIZ-04): state-transition validation: only a Draft can be published
+        // (a Retired version must not come back silently).
+        if (version.Status != WorkflowVersionStatus.Draft)
+        {
+            return Results.Conflict(new { error = "Only draft workflow versions can be published." });
+        }
+
         // Retire previous published versions for this definition
         foreach (var v in version.WorkflowDefinition.Versions.Where(v => v.Status == WorkflowVersionStatus.Published))
         {
@@ -547,6 +583,8 @@ public static class WorkflowEndpoints
         return principal.FindFirstValue(ClaimTypes.NameIdentifier)
                ?? principal.FindFirstValue(ClaimTypes.Name)
                ?? principal.Identity?.Name
-               ?? "systemadmin";
+               // P0-03: fail closed. Previously fell back to "systemadmin", attributing
+               // anonymous-looking actions to the bootstrap administrator.
+               ?? throw new UnauthorizedAccessException("Authenticated user identifier is missing.");
     }
 }

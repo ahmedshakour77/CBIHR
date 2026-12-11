@@ -9,15 +9,14 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Moq;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.PixelFormats;
+using SkiaSharp;
 using Xunit;
 
 namespace API.HR.Node.Tests;
 
 public sealed class UploadValidationTests
 {
-    private readonly ImageSharpProcessor _processor;
+    private readonly SkiaImageProcessor _processor;
     private readonly ProfilePhotoOptions _options;
 
     public UploadValidationTests()
@@ -35,8 +34,8 @@ public sealed class UploadValidationTests
         var optionsMock = new Mock<IOptions<ProfilePhotoOptions>>();
         optionsMock.Setup(o => o.Value).Returns(_options);
 
-        var loggerMock = new Mock<ILogger<ImageSharpProcessor>>();
-        _processor = new ImageSharpProcessor(optionsMock.Object, loggerMock.Object);
+        var loggerMock = new Mock<ILogger<SkiaImageProcessor>>();
+        _processor = new SkiaImageProcessor(optionsMock.Object, loggerMock.Object);
     }
 
     [Fact]
@@ -496,24 +495,27 @@ public sealed class UploadValidationTests
         return Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "API.HR.Node", "appsettings.json"));
     }
 
-    private static MemoryStream CreateSampleImageStream(string format, int width, int height)
+    internal static MemoryStream CreateSampleImageStream(string format, int width, int height)
     {
-        using var image = new Image<Rgba32>(width, height);
-        var ms = new MemoryStream();
-
-        switch (format.ToLowerInvariant())
+        // Synthetic image (no real person): a flat colour with a diagonal line.
+        using var bitmap = new SKBitmap(new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Premul));
+        using (var canvas = new SKCanvas(bitmap))
+        using (var paint = new SKPaint { Color = SKColors.DarkSlateBlue, StrokeWidth = 3 })
         {
-            case "png":
-                image.SaveAsPng(ms);
-                break;
-            case "webp":
-                image.SaveAsWebp(ms);
-                break;
-            default:
-                image.SaveAsJpeg(ms);
-                break;
+            canvas.Clear(SKColors.LightGray);
+            canvas.DrawLine(0, 0, width, height, paint);
         }
 
+        var skFormat = format.ToLowerInvariant() switch
+        {
+            "png" => SKEncodedImageFormat.Png,
+            "webp" => SKEncodedImageFormat.Webp,
+            _ => SKEncodedImageFormat.Jpeg
+        };
+
+        using var image = SKImage.FromBitmap(bitmap);
+        using var data = image.Encode(skFormat, 90);
+        var ms = new MemoryStream(data.ToArray());
         ms.Position = 0;
         return ms;
     }

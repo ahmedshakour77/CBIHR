@@ -48,6 +48,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<EmployeeEmail> EmployeeEmails => Set<EmployeeEmail>();
     public DbSet<EmployeePhone> EmployeePhones => Set<EmployeePhone>();
     public DbSet<UserDevice> UserDevices => Set<UserDevice>();
+    public DbSet<UserRefreshToken> UserRefreshTokens => Set<UserRefreshToken>();
     public DbSet<EmployeePasskey> EmployeePasskeys => Set<EmployeePasskey>();
     public DbSet<SalaryScale> SalaryScales => Set<SalaryScale>();
 
@@ -464,6 +465,25 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
             device.HasIndex(d => new { d.UserId, d.IsActive });
             device.HasIndex(d => new { d.EmployeeID, d.IsActive });
             device.HasIndex(d => d.DeviceId);
+            // P0-11: one ACTIVE bound device per user, enforced by the database so two
+            // simultaneous first logins cannot both bind a device (check-then-insert race).
+            device.HasIndex(d => d.UserId, "UX_UserDevices_UserId_Active")
+                .IsUnique()
+                .HasFilter("[IsActive] = 1");
+        });
+
+        // P0-04: server-side refresh token store (rotation, replay detection, revocation).
+        builder.Entity<UserRefreshToken>(token =>
+        {
+            token.HasKey(t => t.Id);
+            token.HasIndex(t => t.TokenHash).IsUnique();
+            token.HasIndex(t => t.FamilyId);
+            token.HasIndex(t => new { t.UserId, t.RevokedAt });
+            token.HasIndex(t => t.ExpiresAt);
+            token.HasOne<ApplicationUser>()
+                .WithMany()
+                .HasForeignKey(t => t.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
 
         builder.Entity<EmployeePasskey>(pk =>
@@ -587,6 +607,11 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
         {
             period.HasKey(p => p.Id);
             period.HasIndex(p => new { p.EmployeeId, p.IsCurrent });
+            // P0-11: at most one CURRENT allowance period per employee (concurrent saves
+            // previously produced two, which then crashed the banking-allowance import).
+            period.HasIndex(p => p.EmployeeId, "UX_EmployeeAllowancePeriods_EmployeeId_Current")
+                .IsUnique()
+                .HasFilter("[IsCurrent] = 1");
             period.HasIndex(p => p.StartDate);
 
             period.HasOne(p => p.Employee)
@@ -624,6 +649,9 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
         {
             trx.HasIndex(t => t.EmployeeId);
             trx.HasIndex(t => t.TransactionDate);
+            trx.HasIndex(t => new { t.EmployeeId, t.IdempotencyKey }, "UX_EmployeeBalanceTransactions_Idempotency")
+                .IsUnique()
+                .HasFilter("[IdempotencyKey] IS NOT NULL");
             trx.HasOne(t => t.FinancialAccount)
                 .WithMany(a => a.Transactions)
                 .HasForeignKey(t => t.EmployeeFinancialAccountId)

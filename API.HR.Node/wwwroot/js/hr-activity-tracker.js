@@ -107,7 +107,14 @@
         }
     }, true);
 
-    // 2. Debounced Search & Text Input tracking (excludes passwords)
+    // Masks identifiers that may be typed even into search boxes.
+    function redactSensitive(text) {
+        return String(text)
+            .replace(/[0-9٠-٩۰-۹]{6,}/g, "[REDACTED]")
+            .replace(/[^\s@]+@[^\s@]+\.[^\s@]+/g, "[EMAIL]");
+    }
+
+    // 2. Debounced search-box tracking only (P0-05: other text inputs are not recorded)
     document.addEventListener("input", function (ev) {
         const target = ev.target;
         if (!target || (target.tagName !== "INPUT" && target.tagName !== "TEXTAREA")) return;
@@ -127,14 +134,20 @@
 
             const label = resolveElementLabel(target);
             const isSearch = type === "search" ||
+                target.hasAttribute("data-track-value") ||
                 (label && (label.includes("بحث") || label.includes("ابحث") || label.includes("فلتر")));
+
+            // P0-05 (SEC-PRIV-01): values typed into ordinary fields (national ID, passport,
+            // IBAN, phone, address, OTP...) are NEVER sent. Only search/filter boxes are
+            // tracked, and long digit runs in them are masked before leaving the browser.
+            if (!isSearch) return;
 
             pushEvent({
                 category: "Search",
-                actionCode: isSearch ? "SEARCH_QUERY" : "TEXT_INPUT",
-                actionTitle: (isSearch ? "بحث في «" : "إدخال نص في «") + label + "»",
+                actionCode: "SEARCH_QUERY",
+                actionTitle: "بحث في «" + label + "»",
                 elementLabel: label,
-                valueText: val
+                valueText: redactSensitive(val).slice(0, 120)
             });
         }, 750);
 

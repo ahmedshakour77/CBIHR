@@ -171,7 +171,7 @@ public static class PasskeyEndpoints
             return Results.Problem(
                 statusCode: StatusCodes.Status400BadRequest,
                 title: "Passkey Registration Failed",
-                detail: ex.Message);
+                detail: SafeErrorMessage.For(ex));
         }
     }
 
@@ -300,7 +300,7 @@ public static class PasskeyEndpoints
             return Results.Problem(
                 statusCode: StatusCodes.Status401Unauthorized,
                 title: "Passkey Biometric Authentication Failed",
-                detail: ex.Message);
+                detail: SafeErrorMessage.For(ex));
         }
     }
 

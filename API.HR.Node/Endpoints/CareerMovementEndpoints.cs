@@ -305,7 +305,7 @@ public static class CareerMovementEndpoints
             }
             catch (Exception ex)
             {
-                return Results.BadRequest(new { message = ex.Message });
+                return Results.BadRequest(new { message = SafeErrorMessage.For(ex) });
             }
         })
         .WithTags("Excel Import")

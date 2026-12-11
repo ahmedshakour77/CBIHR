@@ -143,6 +143,16 @@ public static class LeaveEndpoints
                 ? req.DaysCount.Value
                 : (end.Value.DayNumber - start.Value.DayNumber) + 1;
 
+            // Duplicate-submission guard (P0-11): refuse an overlapping active leave.
+            var overlapExists = await db.EmployeeLeaves.AnyAsync(l =>
+                l.EmployeeId == employee.Id &&
+                l.Status != "مرفوضة" && l.Status != "ملغاة" &&
+                l.StartDate <= end.Value && l.EndDate >= start.Value, ct);
+            if (overlapExists)
+            {
+                return Results.Conflict(new { message = "لديك إجازة مسجلة تتداخل مع الفترة المطلوبة." });
+            }
+
             var leave = new EmployeeLeave
             {
                 EmployeeId = employee.Id,
@@ -436,15 +446,35 @@ public static class LeaveEndpoints
                 return Results.BadRequest(new { message = "تاريخ نهاية الإجازة لا يمكن أن يكون قبل تاريخ بدئها." });
             }
 
-            int days = req.DaysCount.HasValue && req.DaysCount.Value > 0
+            // P0-03 / P0-11 (SEC-BIZ-01): only holders of Leaves.Edit record administrative
+            // (pre-approved) leave, set a status, override the day count or add leave types.
+            // Everyone else submits a request that enters review, exactly like POST /me.
+            var canManageLeaves = PermissionResolver.HasPermission(principal, Permissions.LeavesEdit);
+
+            int days = canManageLeaves && req.DaysCount.HasValue && req.DaysCount.Value > 0
                 ? req.DaysCount.Value
                 : (end.Value.DayNumber - start.Value.DayNumber) + 1;
+
+            // Duplicate-submission guard: an overlapping, still-active leave for the same
+            // employee is refused (double taps, replays).
+            var overlapExists = await db.EmployeeLeaves.AnyAsync(l =>
+                l.EmployeeId == employee.Id &&
+                l.Status != "مرفوضة" && l.Status != "ملغاة" &&
+                l.StartDate <= end.Value && l.EndDate >= start.Value, ct);
+            if (overlapExists)
+            {
+                return Results.Conflict(new { message = "توجد إجازة مسجلة لهذا الموظف تتداخل مع الفترة المطلوبة." });
+            }
 
             int? typeId = req.LeaveTypeId;
             if (!typeId.HasValue && !string.IsNullOrWhiteSpace(req.LeaveTypeName))
             {
                 var normName = LookupNormalization.Normalize(req.LeaveTypeName);
                 var existingType = await db.LeaveTypes.FirstOrDefaultAsync(t => t.Name == req.LeaveTypeName.Trim(), ct);
+                if (existingType is null && !canManageLeaves)
+                {
+                    return Results.BadRequest(new { message = "نوع الإجازة غير معروف." });
+                }
                 if (existingType is null)
                 {
                     existingType = new LeaveType { Name = req.LeaveTypeName.Trim() };
@@ -470,7 +500,9 @@ public static class LeaveEndpoints
                 OrderNumber = req.OrderNumber?.Trim(),
                 OrderDate = orderDate,
                 Notes = req.Notes?.Trim(),
-                Status = !string.IsNullOrWhiteSpace(req.Status) ? req.Status.Trim() : "معتمدة",
+                Status = canManageLeaves
+                    ? (!string.IsNullOrWhiteSpace(req.Status) ? req.Status.Trim() : "معتمدة")
+                    : "قيد المراجعة",
                 CreatedAtUtc = DateTimeOffset.UtcNow
             };
 
@@ -631,7 +663,7 @@ public static class LeaveEndpoints
             }
             catch (Exception ex)
             {
-                return Results.BadRequest(new { message = ex.Message });
+                return Results.BadRequest(new { message = SafeErrorMessage.For(ex) });
             }
         })
         .DisableAntiforgery()

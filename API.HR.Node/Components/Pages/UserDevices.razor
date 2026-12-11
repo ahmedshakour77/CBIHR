@@ -335,6 +335,20 @@
         try
         {
             pendingDevice.IsActive = false;
+
+            // P0-04: unbinding a device ends its API sessions at once (not at token expiry).
+            var deviceUserId = pendingDevice.UserId;
+            var deviceKey = pendingDevice.DeviceId;
+            var deviceTokens = await DbContext.UserRefreshTokens
+                .Where(t => t.UserId == deviceUserId && t.DeviceId == deviceKey && t.RevokedAt == null)
+                .ToListAsync();
+            foreach (var token in deviceTokens)
+            {
+                token.RevokedAt = DateTimeOffset.UtcNow;
+                token.RevocationReason = "DeviceRevoked";
+                token.ConcurrencyStamp = Guid.NewGuid();
+            }
+
             await DbContext.SaveChangesAsync();
             await AuditLogger.LogAsync(
                 action: "DEVICE_REVOKED",

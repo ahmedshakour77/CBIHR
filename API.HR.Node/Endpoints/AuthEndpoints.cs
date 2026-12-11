@@ -49,6 +49,17 @@ public static class AuthEndpoints
         group.MapPost("/refresh", Refresh)
             .AllowAnonymous();
 
+        // P0-04: session termination (one device / all devices).
+        group.MapPost("/logout", Logout)
+            .AllowAnonymous()
+            .WithName("ApiLogout")
+            .WithSummary("Revokes the session of the given refresh token and/or the calling access token.");
+
+        group.MapPost("/logout-all", LogoutAll)
+            .RequireAuthorization(AuthorizationPolicies.ApiBearer)
+            .WithName("ApiLogoutAll")
+            .WithSummary("Revokes every session of the current user on every device (global logout).");
+
         group.MapGet("/me", GetCurrentUserContext)
             .RequireAuthorization(AuthorizationPolicies.ApiBearer)
             .WithName("GetCurrentUserAuthContext")
@@ -146,19 +157,6 @@ public static class AuthEndpoints
             return Results.Unauthorized();
         }
 
-        // Require human user to be linked to an existing Employee record (SystemAccounts exempted)
-        var userEmployeeService = httpContext.RequestServices.GetRequiredService<API.HR.Node.Services.Identity.IUserEmployeeService>();
-        var linkResult = await userEmployeeService.ValidateOrRepairUserEmployeeLinkAsync(user, cancellationToken);
-        if (!linkResult.IsValid)
-        {
-            logger.LogWarning("User {UserId} attempted login but is not linked to an employee record. Reason: {Reason}", user.Id, linkResult.FailureReason);
-
-            return Results.Json(new
-            {
-                message = linkResult.FailureReason ?? "هذا الحساب غير مرتبط بسجل موظف في نظام الموارد البشرية."
-            }, statusCode: StatusCodes.Status403Forbidden);
-        }
-
         var result = await signInManager.CheckPasswordSignInAsync(
             user,
             request.Password,
@@ -169,6 +167,21 @@ public static class AuthEndpoints
 
         if (result.Succeeded)
         {
+            // P0-04 (SEC-AUTHN-06): the employee-link check runs only AFTER the password is
+            // verified; before, a distinct 403 for unlinked accounts revealed which user
+            // names exist to anyone without the password (user enumeration).
+            var userEmployeeService = httpContext.RequestServices.GetRequiredService<API.HR.Node.Services.Identity.IUserEmployeeService>();
+            var linkResult = await userEmployeeService.ValidateOrRepairUserEmployeeLinkAsync(user, cancellationToken);
+            if (!linkResult.IsValid)
+            {
+                logger.LogWarning("User {UserId} attempted login but is not linked to an employee record. Reason: {Reason}", user.Id, linkResult.FailureReason);
+
+                return Results.Json(new
+                {
+                    message = linkResult.FailureReason ?? "هذا الحساب غير مرتبط بسجل موظف في نظام الموارد البشرية."
+                }, statusCode: StatusCodes.Status403Forbidden);
+            }
+
             var deviceCheckResult = await ValidateAndRegisterDeviceAsync(
                 user,
                 request.DeviceInfo,
@@ -220,6 +233,8 @@ public static class AuthEndpoints
                 dbContext,
                 bearerTokenOptions,
                 timeProvider,
+                httpContext,
+                ResolveDeviceId(request.DeviceInfo, request.DeviceId, request.DeviceModel),
                 cancellationToken);
         }
 
@@ -259,11 +274,21 @@ public static class AuthEndpoints
         return Results.Unauthorized();
     }
 
+    /// <summary>
+    /// P0-04: refresh with rotation. The presented token is consumed and a successor is
+    /// issued in the same session; reuse of a consumed token revokes the session (replay
+    /// detection). Response shape is unchanged for the mobile app
+    /// (tokenType, accessToken, expiresIn, refreshToken).
+    /// </summary>
     private static async Task<IResult> Refresh(
         RefreshRequest request,
         SignInManager<ApplicationUser> signInManager,
+        IRefreshTokenService refreshTokens,
+        IAuditLogger auditLogger,
         IOptionsMonitor<BearerTokenOptions> bearerTokenOptions,
-        TimeProvider timeProvider)
+        TimeProvider timeProvider,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(request.RefreshToken))
         {
@@ -273,26 +298,188 @@ public static class AuthEndpoints
             });
         }
 
-        var protector = bearerTokenOptions
-            .Get(IdentityConstants.BearerScheme)
-            .RefreshTokenProtector;
+        var ipAddress = httpContext.Connection.RemoteIpAddress?.ToString();
+        var userAgent = httpContext.Request.Headers.UserAgent.ToString();
+        var options = bearerTokenOptions.Get(IdentityConstants.BearerScheme);
 
-        var ticket = protector.Unprotect(request.RefreshToken);
+        var rotation = await refreshTokens.RotateAsync(request.RefreshToken, ipAddress, cancellationToken);
 
-        // Reject an expired, tampered, or stale refresh token.
-        // A security-stamp change invalidates existing refresh tokens.
-        if (ticket?.Properties?.ExpiresUtc is not { } expiresUtc ||
-            timeProvider.GetUtcNow() >= expiresUtc ||
-            await signInManager.ValidateSecurityStampAsync(ticket.Principal) is not { } user)
+        if (rotation.Outcome == RefreshOutcome.Invalid && rotation.FailureReason == "UnknownToken")
         {
+            // Transition path: a token issued before server-side tracking (DataProtection
+            // format, at most 7 days old) is accepted ONCE and exchanged for a tracked session.
+            rotation = await ExchangeLegacyRefreshTokenAsync(request.RefreshToken, signInManager, refreshTokens, options, timeProvider, httpContext, cancellationToken);
+        }
+
+        if (rotation.Outcome != RefreshOutcome.Success || rotation.User is null || rotation.FamilyId is null)
+        {
+            await auditLogger.LogAsync(
+                action: rotation.Outcome == RefreshOutcome.ReplayDetected ? "RefreshToken_ReplayDetected" : "RefreshToken_Rejected",
+                employeeID: "UNKNOWN",
+                photoId: null,
+                success: false,
+                user: null,
+                ipAddress: ipAddress,
+                userAgent: userAgent,
+                failureReason: rotation.FailureReason ?? rotation.Outcome.ToString(),
+                correlationId: rotation.FamilyId?.ToString(),
+                cancellationToken: cancellationToken);
+
+            return Results.Unauthorized();
+        }
+
+        var user = rotation.User;
+        if (!await signInManager.CanSignInAsync(user))
+        {
+            await refreshTokens.RevokeFamilyAsync(rotation.FamilyId.Value, "SignInNotAllowed", cancellationToken);
             return Results.Unauthorized();
         }
 
         var principal = await signInManager.CreateUserPrincipalAsync(user);
+        var accessToken = ProtectAccessToken(principal, rotation.FamilyId.Value, options, timeProvider);
 
-        return Results.SignIn(
-            principal,
-            authenticationScheme: IdentityConstants.BearerScheme);
+        return Results.Ok(new
+        {
+            tokenType = "Bearer",
+            accessToken,
+            expiresIn = (long)options.BearerTokenExpiration.TotalSeconds,
+            refreshToken = rotation.NewRefreshToken
+        });
+    }
+
+    private static async Task<RefreshRotationResult> ExchangeLegacyRefreshTokenAsync(
+        string presentedToken,
+        SignInManager<ApplicationUser> signInManager,
+        IRefreshTokenService refreshTokens,
+        BearerTokenOptions options,
+        TimeProvider timeProvider,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        AuthenticationTicket? ticket;
+        try
+        {
+            ticket = options.RefreshTokenProtector.Unprotect(presentedToken);
+        }
+        catch
+        {
+            ticket = null;
+        }
+
+        if (ticket?.Properties?.ExpiresUtc is not { } expiresUtc ||
+            timeProvider.GetUtcNow() >= expiresUtc ||
+            await signInManager.ValidateSecurityStampAsync(ticket.Principal) is not { } user)
+        {
+            return new RefreshRotationResult(RefreshOutcome.Invalid, FailureReason: "UnknownToken");
+        }
+
+        var db = httpContext.RequestServices.GetRequiredService<ApplicationDbContext>();
+        var boundDeviceId = await db.UserDevices.AsNoTracking()
+            .Where(d => d.UserId == user.Id && d.IsActive)
+            .Select(d => d.DeviceId)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return await refreshTokens.ExchangeLegacyTokenAsync(
+            user, presentedToken, boundDeviceId, httpContext.Connection.RemoteIpAddress?.ToString(), cancellationToken);
+    }
+
+    /// <summary>Issues a short-lived access token bound to session <paramref name="sessionId"/>.</summary>
+    private static string ProtectAccessToken(
+        ClaimsPrincipal principal,
+        Guid sessionId,
+        BearerTokenOptions options,
+        TimeProvider timeProvider)
+    {
+        if (principal.Identity is ClaimsIdentity identity)
+        {
+            foreach (var existing in identity.FindAll(SessionClaimTypes.SessionId).ToList())
+            {
+                identity.RemoveClaim(existing);
+            }
+            identity.AddClaim(new Claim(SessionClaimTypes.SessionId, sessionId.ToString("D")));
+        }
+
+        var accessTicket = new AuthenticationTicket(principal, new AuthenticationProperties
+        {
+            ExpiresUtc = timeProvider.GetUtcNow().Add(options.BearerTokenExpiration)
+        }, IdentityConstants.BearerScheme);
+
+        return options.BearerTokenProtector.Protect(accessTicket);
+    }
+
+    /// <summary>P0-04: ends the session the given refresh token (or the calling access token) belongs to.</summary>
+    private static async Task<IResult> Logout(
+        LogoutRequest? request,
+        ClaimsPrincipal principal,
+        IRefreshTokenService refreshTokens,
+        IAuditLogger auditLogger,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        // The route is anonymous (an expired access token must not block logout), so the
+        // bearer token, when sent, is authenticated explicitly here.
+        var bearer = await httpContext.AuthenticateAsync(IdentityConstants.BearerScheme);
+        if (bearer.Succeeded && bearer.Principal is not null)
+        {
+            principal = bearer.Principal;
+        }
+
+        var revoked = false;
+        if (!string.IsNullOrWhiteSpace(request?.RefreshToken))
+        {
+            revoked = await refreshTokens.RevokeByTokenAsync(request.RefreshToken, "Logout", cancellationToken);
+        }
+
+        if (RefreshTokenService.GetSessionId(principal) is { } sessionId)
+        {
+            revoked |= await refreshTokens.RevokeFamilyAsync(sessionId, "Logout", cancellationToken) > 0;
+        }
+
+        await auditLogger.LogAsync(
+            action: "API_LOGOUT",
+            employeeID: principal.FindFirst("employee_id")?.Value ?? "UNKNOWN",
+            photoId: null,
+            success: true,
+            user: principal.Identity?.IsAuthenticated == true ? principal : null,
+            ipAddress: httpContext.Connection.RemoteIpAddress?.ToString(),
+            userAgent: httpContext.Request.Headers.UserAgent.ToString(),
+            failureReason: revoked ? null : "NoActiveSession",
+            cancellationToken: cancellationToken);
+
+        // Always 204: the answer must not reveal whether a token existed.
+        return Results.NoContent();
+    }
+
+    /// <summary>P0-04: global logout. Every session of the caller ends, cookies included.</summary>
+    private static async Task<IResult> LogoutAll(
+        ClaimsPrincipal principal,
+        UserManager<ApplicationUser> userManager,
+        IRefreshTokenService refreshTokens,
+        IAuditLogger auditLogger,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        var user = await userManager.GetUserAsync(principal);
+        if (user is null)
+        {
+            return Results.Unauthorized();
+        }
+
+        var count = await refreshTokens.RevokeAllForUserAsync(user.Id, "GlobalLogout", cancellationToken);
+        await userManager.UpdateSecurityStampAsync(user);
+
+        await auditLogger.LogAsync(
+            action: "API_LOGOUT_ALL",
+            employeeID: user.EmployeeID ?? "UNKNOWN",
+            photoId: null,
+            success: true,
+            user: principal,
+            ipAddress: httpContext.Connection.RemoteIpAddress?.ToString(),
+            userAgent: httpContext.Request.Headers.UserAgent.ToString(),
+            correlationId: $"TokensRevoked: {count}",
+            cancellationToken: cancellationToken);
+
+        return Results.NoContent();
     }
 
     private static async Task<IResult> MicrosoftLogin(
@@ -512,6 +699,11 @@ public static class AuthEndpoints
                     identity.TenantId,
                     identity.ObjectId);
 
+                // P0-04 (SEC-AUTHN-05): previously execution continued and signed in as the
+                // e-mail-matched account. One Microsoft identity maps to exactly one HR account.
+                return Results.Problem(
+                    statusCode: StatusCodes.Status409Conflict,
+                    title: "The Microsoft identity is linked to a different HR account.");
             }
         }
 
@@ -597,6 +789,8 @@ public static class AuthEndpoints
             dbContext,
             bearerTokenOptions,
             timeProvider,
+            httpContext,
+            ResolveDeviceId(request.DeviceInfo, request.DeviceId, request.DeviceModel),
             cancellationToken);
     }
 
@@ -802,6 +996,17 @@ public static class AuthEndpoints
             : $"{rawUserAgent}{mobileContext}";
     }
 
+    /// <summary>The stable device identifier a mobile login presents (same precedence as before).</summary>
+    internal static string? ResolveDeviceId(MobileDeviceInfo? deviceInfo, string? deviceId, string? deviceModel)
+    {
+        var incoming = deviceInfo?.VendorIdentifier
+            ?? deviceInfo?.BuildId
+            ?? deviceId
+            ?? (!string.IsNullOrWhiteSpace(deviceInfo?.Model ?? deviceModel) ? $"{deviceInfo?.Manufacturer ?? "Unknown"}_{deviceInfo?.Model ?? deviceModel}" : null);
+
+        return string.IsNullOrWhiteSpace(incoming) ? null : incoming.Trim();
+    }
+
     private static async Task<IResult?> ValidateAndRegisterDeviceAsync(
         ApplicationUser user,
         MobileDeviceInfo? deviceInfo,
@@ -814,17 +1019,11 @@ public static class AuthEndpoints
         ILogger logger,
         CancellationToken cancellationToken)
     {
-        var incomingDeviceId = deviceInfo?.VendorIdentifier
-            ?? deviceInfo?.BuildId
-            ?? deviceId
-            ?? (!string.IsNullOrWhiteSpace(deviceInfo?.Model ?? deviceModel) ? $"{deviceInfo?.Manufacturer ?? "Unknown"}_{deviceInfo?.Model ?? deviceModel}" : null);
-
-        if (string.IsNullOrWhiteSpace(incomingDeviceId))
+        var cleanDeviceId = ResolveDeviceId(deviceInfo, deviceId, deviceModel);
+        if (cleanDeviceId is null)
         {
             return null;
         }
-
-        var cleanDeviceId = incomingDeviceId.Trim();
 
         var activeDevice = await dbContext.UserDevices
             .FirstOrDefaultAsync(d => d.UserId == user.Id && d.IsActive, cancellationToken);
@@ -848,7 +1047,26 @@ public static class AuthEndpoints
             };
 
             dbContext.UserDevices.Add(newDevice);
-            await dbContext.SaveChangesAsync(cancellationToken);
+            try
+            {
+                await dbContext.SaveChangesAsync(cancellationToken);
+            }
+            catch (DbUpdateException)
+            {
+                // UX_UserDevices_UserId_Active: a concurrent first login bound a device first.
+                // Accept only if it is this same device.
+                dbContext.Entry(newDevice).State = EntityState.Detached;
+                var winner = await dbContext.UserDevices.AsNoTracking()
+                    .FirstOrDefaultAsync(d => d.UserId == user.Id && d.IsActive, cancellationToken);
+                if (winner is null || !string.Equals(winner.DeviceId, cleanDeviceId, StringComparison.OrdinalIgnoreCase))
+                {
+                    return Results.Json(new
+                    {
+                        message = "عذراً، هذا الحساب مقترن بجهاز هاتف آخر. لا يُسمح بتسجيل الدخول إلا من الهاتف المعتمد فقط."
+                    }, statusCode: StatusCodes.Status403Forbidden);
+                }
+                return null;
+            }
 
             logger.LogInformation(
                 "Primary mobile device '{DeviceId}' bound to employee '{EmployeeID}' (User: {UserId}).",
@@ -884,22 +1102,20 @@ public static class AuthEndpoints
         ApplicationDbContext dbContext,
         IOptionsMonitor<BearerTokenOptions> bearerTokenOptions,
         TimeProvider timeProvider,
+        HttpContext httpContext,
+        string? deviceId,
         CancellationToken cancellationToken)
     {
         var options = bearerTokenOptions.Get(IdentityConstants.BearerScheme);
-        var utcNow = timeProvider.GetUtcNow();
 
-        var accessTicket = new AuthenticationTicket(principal, new AuthenticationProperties
-        {
-            ExpiresUtc = utcNow.Add(options.BearerTokenExpiration)
-        }, IdentityConstants.BearerScheme);
-        var accessToken = options.BearerTokenProtector.Protect(accessTicket);
+        // P0-04: the refresh token is an opaque random value tracked server-side
+        // (rotation, replay detection, revocation); the access token carries the session id.
+        var refreshTokens = httpContext.RequestServices.GetRequiredService<IRefreshTokenService>();
+        var session = await refreshTokens.IssueNewSessionAsync(
+            user, deviceId, httpContext.Connection.RemoteIpAddress?.ToString(), cancellationToken);
 
-        var refreshTicket = new AuthenticationTicket(principal, new AuthenticationProperties
-        {
-            ExpiresUtc = utcNow.Add(options.RefreshTokenExpiration)
-        }, IdentityConstants.BearerScheme);
-        var refreshToken = options.RefreshTokenProtector.Protect(refreshTicket);
+        var accessToken = ProtectAccessToken(principal, session.FamilyId, options, timeProvider);
+        var refreshToken = session.Token;
 
         var roles = await userManager.GetRolesAsync(user);
         var isAdmin = roles.Contains("Admin", StringComparer.OrdinalIgnoreCase) ||
@@ -1002,15 +1218,52 @@ public static class AuthEndpoints
         }
 
         var candidateList = candidateEmails.Select(e => e.Trim().ToLower()).Distinct().ToList();
-        var usernamePrefix = adUser.Username.Trim().ToLower() + "@";
+        var adUsername = adUser.Username.Trim();
 
-        var empEmail = await dbContext.EmployeeEmails
+        // P0-04 (SEC-AUTHN-04): technical / bootstrap accounts never sign in through the directory.
+        if (SystemAccounts.IsTechnicalAccount(adUsername) || candidateList.Any(SystemAccounts.IsTechnicalAccount))
+        {
+            await auditLogger.LogAsync(
+                action: "AdLogin_TechnicalAccountRefused",
+                employeeID: adUsername,
+                photoId: null,
+                success: false,
+                user: null,
+                ipAddress: ipAddress,
+                userAgent: userAgentInfo,
+                failureReason: "TechnicalAccountViaDirectory",
+                cancellationToken: cancellationToken);
+            return Results.Json(new { message = "لا يُسمح بتسجيل دخول هذا الحساب عبر الدومين." }, statusCode: StatusCodes.Status403Forbidden);
+        }
+
+        // P0-04 (SEC-AUTHN-04): EXACT matching only. The former prefix match ("ali@" matched
+        // any "ali@<any domain>" address, incl. another person's personal e-mail) could bind
+        // a directory account to someone else's employee record.
+        var emailMatches = await dbContext.EmployeeEmails
             .AsNoTracking()
-            .FirstOrDefaultAsync(ee =>
+            .Where(ee =>
                 candidateList.Contains(ee.Email.Trim().ToLower())
-                || ee.Email.Trim().ToLower().StartsWith(usernamePrefix)
-                || ee.Email.Trim().ToLower() == adUser.Username.Trim().ToLower()
-                || ee.EmployeeID.Trim() == adUser.Username.Trim(), cancellationToken);
+                || ee.EmployeeID.Trim() == adUsername)
+            .Take(10)
+            .ToListAsync(cancellationToken);
+
+        if (emailMatches.Select(e => e.EmployeeID.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count() > 1)
+        {
+            logger.LogWarning("[AD Login API] Directory user '{Username}' matches more than one employee record; refused.", adUsername);
+            await auditLogger.LogAsync(
+                action: "AdLogin_AmbiguousEmployeeMatch",
+                employeeID: adUsername,
+                photoId: null,
+                success: false,
+                user: null,
+                ipAddress: ipAddress,
+                userAgent: userAgentInfo,
+                failureReason: "AmbiguousEmployeeMatch",
+                cancellationToken: cancellationToken);
+            return Results.Json(new { message = "تعذر تحديد سجل الموظف لهذا الحساب بشكل قاطع. يرجى مراجعة إدارة الموارد البشرية." }, statusCode: StatusCodes.Status409Conflict);
+        }
+
+        var empEmail = emailMatches.FirstOrDefault();
 
         if (empEmail is null)
         {
@@ -1081,8 +1334,32 @@ public static class AuthEndpoints
         }
         else
         {
+            // P0-04 (SEC-AUTHN-04): never re-point an existing account at a different employee
+            // (horizontal privilege escalation). Only an unlinked account is linked here.
+            if (!string.IsNullOrWhiteSpace(user.EmployeeID) &&
+                !string.Equals(user.EmployeeID, empEmail.EmployeeID, StringComparison.OrdinalIgnoreCase))
+            {
+                logger.LogWarning("[AD Login API] Account {UserId} is linked to a different employee than the directory match; refused.", user.Id);
+                await auditLogger.LogAsync(
+                    action: "AdLogin_EmployeeLinkConflict",
+                    employeeID: empEmail.EmployeeID,
+                    photoId: null,
+                    success: false,
+                    user: null,
+                    ipAddress: ipAddress,
+                    userAgent: userAgentInfo,
+                    failureReason: "ExistingAccountLinkedToAnotherEmployee",
+                    cancellationToken: cancellationToken);
+                return Results.Json(new { message = "هذا الحساب مرتبط بسجل موظف مختلف. يرجى مراجعة مدير النظام." }, statusCode: StatusCodes.Status409Conflict);
+            }
+
+            if (SystemAccounts.IsTechnicalAccount(user.UserName) || SystemAccounts.IsTechnicalAccount(user.Email))
+            {
+                return Results.Json(new { message = "لا يُسمح بتسجيل دخول هذا الحساب عبر الدومين." }, statusCode: StatusCodes.Status403Forbidden);
+            }
+
             bool needsUpdate = false;
-            if (user.EmployeeID != empEmail.EmployeeID)
+            if (string.IsNullOrWhiteSpace(user.EmployeeID))
             {
                 user.EmployeeID = empEmail.EmployeeID;
                 needsUpdate = true;
@@ -1165,6 +1442,8 @@ public static class AuthEndpoints
             dbContext,
             bearerTokenOptions,
             timeProvider,
+            httpContext,
+            ResolveDeviceId(request.DeviceInfo, request.DeviceId, request.DeviceModel),
             cancellationToken);
     }
 

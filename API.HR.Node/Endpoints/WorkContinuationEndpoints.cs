@@ -71,7 +71,7 @@ public static class WorkContinuationEndpoints
         }
         catch (Exception ex)
         {
-            return Results.BadRequest(new { error = $"فشل إرسال طلب التأييد: {ex.Message}" });
+            return Results.BadRequest(new { error = $"فشل إرسال طلب التأييد: {SafeErrorMessage.For(ex)}" });
         }
     }
 }

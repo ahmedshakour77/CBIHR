@@ -20,23 +20,68 @@ public sealed class DatabaseClaimsTransformation(IServiceScopeFactory scopeFacto
             return principal;
         }
 
-        await DatabaseClaimsSynchronizer.EnrichPrincipalFromDatabaseAsync(principal, scopeFactory);
-        return principal;
+        // Only application identities (login cookie, bearer token, Basic) are subject to the
+        // fail-closed rules. The transient external-login identity (e.g. Microsoft, before
+        // the HR account exists) keeps the previous best-effort behaviour.
+        if (!string.Equals(principal.Identity.AuthenticationType, IdentityConstants.ApplicationScheme, StringComparison.Ordinal))
+        {
+            await DatabaseClaimsSynchronizer.EnrichPrincipalFromDatabaseAsync(principal, scopeFactory);
+            return principal;
+        }
+
+        // P0-04: access tokens issued by the token API carry their session id. A revoked
+        // session (logout, force-logout, unbound device, replay) stops working at once
+        // instead of when the 15-minute access token expires.
+        if (Services.Security.RefreshTokenService.GetSessionId(principal) is { } sessionId)
+        {
+            await using var scope = scopeFactory.CreateAsyncScope();
+            var sessions = scope.ServiceProvider.GetRequiredService<Services.Security.IRefreshTokenService>();
+            bool active;
+            try
+            {
+                active = await sessions.IsSessionActiveAsync(sessionId);
+            }
+            catch
+            {
+                active = false; // fail closed
+            }
+
+            if (!active)
+            {
+                return Anonymous();
+            }
+        }
+
+        // P0-03 (SEC-AUTHZ-13): fail closed. A deleted or locked-out account, or a failed
+        // permission refresh, no longer keeps the roles/permissions baked into the token.
+        var outcome = await DatabaseClaimsSynchronizer.EnrichPrincipalFromDatabaseAsync(principal, scopeFactory);
+        return outcome == SyncOutcome.Synced ? principal : Anonymous();
     }
+
+    private static ClaimsPrincipal Anonymous() => new(new ClaimsIdentity());
+}
+
+public enum SyncOutcome
+{
+    Synced,
+    NotAuthenticated,
+    UserNotFound,
+    UserLockedOut,
+    Failed
 }
 
 public static class DatabaseClaimsSynchronizer
 {
     public const string CustomizedPermissionsClaimType = "permissions_customized";
 
-    public static async Task EnrichPrincipalFromDatabaseAsync(
+    public static async Task<SyncOutcome> EnrichPrincipalFromDatabaseAsync(
         ClaimsPrincipal principal,
         IServiceScopeFactory scopeFactory,
         CancellationToken cancellationToken = default)
     {
         if (principal.Identity is not ClaimsIdentity identity || !identity.IsAuthenticated)
         {
-            return;
+            return SyncOutcome.NotAuthenticated;
         }
 
         try
@@ -65,7 +110,12 @@ public static class DatabaseClaimsSynchronizer
 
             if (user is null)
             {
-                return;
+                return SyncOutcome.UserNotFound;
+            }
+
+            if (user.LockoutEnabled && user.LockoutEnd is { } lockoutEnd && lockoutEnd > DateTimeOffset.UtcNow)
+            {
+                return SyncOutcome.UserLockedOut;
             }
 
             // 1. Load live roles from DB
@@ -213,8 +263,12 @@ public static class DatabaseClaimsSynchronizer
         }
         catch
         {
-            // Never fail authentication state resolution if a transient DB error occurs
+            // Callers decide: the per-request transformation fails closed; UI helpers that
+            // only refresh an already-authenticated circuit ignore the result.
+            return SyncOutcome.Failed;
         }
+
+        return SyncOutcome.Synced;
     }
 }
 

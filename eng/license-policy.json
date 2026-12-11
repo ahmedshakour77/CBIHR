@@ -1,0 +1,28 @@
+{
+  "_comment": "P0-01 licence policy. CI fails on any component whose licence is not allowed, unless it is listed under 'exceptions' with a recorded decision. Changing this file requires review by the licence owner (see Docs/Maturity/P0/P0_License_Compliance.md).",
+  "allowedSpdx": [ "MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "0BSD", "Zlib", "MS-PL", "PostgreSQL", "Unlicense" ],
+  "deniedPackages": [
+    { "name": "SixLabors.ImageSharp", "reason": "Six Labors Split License: commercial licence required above USD 1M revenue; replaced by SkiaSharp (MIT)." },
+    { "name": "FluentAssertions", "minVersion": "8.0.0", "reason": "v8+ is under the Xceed commercial licence; v7.x (Apache-2.0) is used." }
+  ],
+  "exceptions": [
+    {
+      "name": "QuestPDF",
+      "licence": "QuestPDF Community / Professional / Enterprise",
+      "status": "Requires Institutional Approval",
+      "decision": "Community licence is not available to all organisation types and revenue levels. The licence type is declared per environment (Licensing:QuestPdf) and must be confirmed by the institution before production use."
+    },
+    {
+      "name": "Microsoft.Data.SqlClient.SNI.runtime",
+      "licence": "Microsoft Software License (native runtime of Microsoft.Data.SqlClient, MIT)",
+      "status": "Approved",
+      "decision": "Redistributable native component shipped by Microsoft with Microsoft.Data.SqlClient."
+    }
+  ],
+  "clientLibraries": [
+    { "name": "ApexCharts", "version": "8.2.0", "path": "API.HR.Node/wwwroot/js/apexcharts.min.js", "licence": "ApexCharts Community / Commercial", "status": "Requires Institutional Approval", "decision": "Free Community licence only below an annual revenue threshold; an organisation above it needs a commercial licence." },
+    { "name": "Leaflet", "version": "1.9.4", "path": "API.HR.Node/wwwroot/js/leaflet.js", "licence": "BSD-2-Clause", "status": "Approved" },
+    { "name": "html2pdf.js (bundles jsPDF, html2canvas)", "version": "bundle", "path": "API.HR.Node/wwwroot/js/html2pdf.bundle.min.js", "licence": "MIT", "status": "Approved" },
+    { "name": "tesseract.js / tesseract-core", "version": "bundle", "path": "API.HR.Node/wwwroot/lib/tesseract", "licence": "Apache-2.0", "status": "Approved" }
+  ]
+}

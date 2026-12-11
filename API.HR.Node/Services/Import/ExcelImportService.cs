@@ -25,7 +25,7 @@ public sealed class ExcelImportService : IExcelImportService
 
     public Task<ExcelParseResult<EmployeeImportRow>> ParseEmployeesExcelAsync(Stream fileStream, CancellationToken cancellationToken = default)
     {
-        using var workbook = new XLWorkbook(fileStream);
+        using var workbook = ExcelWorkbookGuard.Open(fileStream);
         var worksheet = workbook.Worksheets.FirstOrDefault();
 
         if (worksheet is null)
@@ -155,7 +155,7 @@ public sealed class ExcelImportService : IExcelImportService
 
     public Task<ExcelParseResult<AppreciationLetterImportRow>> ParseAppreciationLettersExcelAsync(Stream fileStream, CancellationToken cancellationToken = default)
     {
-        using var workbook = new XLWorkbook(fileStream);
+        using var workbook = ExcelWorkbookGuard.Open(fileStream);
         var worksheet = workbook.Worksheets.FirstOrDefault();
 
         if (worksheet is null)
@@ -258,7 +258,7 @@ public sealed class ExcelImportService : IExcelImportService
 
     public Task<ExcelParseResult<LeaveImportRow>> ParseLeavesExcelAsync(Stream fileStream, CancellationToken cancellationToken = default)
     {
-        using var workbook = new XLWorkbook(fileStream);
+        using var workbook = ExcelWorkbookGuard.Open(fileStream);
         var worksheet = workbook.Worksheets.FirstOrDefault();
 
         if (worksheet is null)
@@ -394,7 +394,7 @@ public sealed class ExcelImportService : IExcelImportService
 
     public async Task<ExcelParseResult<LeaveBalanceImportRow>> ParseLeaveBalancesExcelAsync(Stream fileStream, CancellationToken cancellationToken = default)
     {
-        using var workbook = new XLWorkbook(fileStream);
+        using var workbook = ExcelWorkbookGuard.Open(fileStream);
         var worksheet = workbook.Worksheets.FirstOrDefault();
 
         if (worksheet is null)
@@ -610,7 +610,7 @@ public sealed class ExcelImportService : IExcelImportService
 
     public Task<ExcelParseResult<EmployeePenaltyImportRow>> ParsePenaltiesExcelAsync(Stream fileStream, CancellationToken cancellationToken = default)
     {
-        using var workbook = new XLWorkbook(fileStream);
+        using var workbook = ExcelWorkbookGuard.Open(fileStream);
         var worksheet = workbook.Worksheets.FirstOrDefault();
 
         if (worksheet is null)
@@ -857,7 +857,7 @@ public sealed class ExcelImportService : IExcelImportService
 
     public Task<ExcelParseResult<CareerMovementImportRow>> ParseCareerMovementsExcelAsync(Stream fileStream, CancellationToken cancellationToken = default)
     {
-        using var workbook = new XLWorkbook(fileStream);
+        using var workbook = ExcelWorkbookGuard.Open(fileStream);
         var worksheet = workbook.Worksheets.FirstOrDefault();
 
         if (worksheet is null)
@@ -1000,7 +1000,7 @@ public sealed class ExcelImportService : IExcelImportService
 
     public Task<ExcelParseResult<CourseImportRow>> ParseCoursesExcelAsync(Stream fileStream, CancellationToken cancellationToken = default)
     {
-        using var workbook = new XLWorkbook(fileStream);
+        using var workbook = ExcelWorkbookGuard.Open(fileStream);
         var worksheet = workbook.Worksheets.FirstOrDefault();
 
         if (worksheet is null)
@@ -1124,7 +1124,7 @@ public sealed class ExcelImportService : IExcelImportService
 
     public Task<ExcelParseResult<EmployeeCivilDataImportRow>> ParseCivilDataExcelAsync(Stream fileStream, CancellationToken cancellationToken = default)
     {
-        using var workbook = new XLWorkbook(fileStream);
+        using var workbook = ExcelWorkbookGuard.Open(fileStream);
         var worksheet = workbook.Worksheets.FirstOrDefault();
 
         if (worksheet is null)
@@ -1242,7 +1242,7 @@ public sealed class ExcelImportService : IExcelImportService
 
     public Task<ExcelParseResult<EmployeeEmailAccountImportRow>> ParseEmailAccountsExcelAsync(Stream fileStream, CancellationToken cancellationToken = default)
     {
-        using var workbook = new XLWorkbook(fileStream);
+        using var workbook = ExcelWorkbookGuard.Open(fileStream);
         var worksheet = workbook.Worksheets.FirstOrDefault();
 
         if (worksheet is null)
@@ -1522,7 +1522,7 @@ public sealed class ExcelImportService : IExcelImportService
 
     public async Task<ExcelParseResult<BankingAllowanceImportRow>> ParseBankingAllowancesExcelAsync(Stream fileStream, CancellationToken cancellationToken = default)
     {
-        using var workbook = new XLWorkbook(fileStream);
+        using var workbook = ExcelWorkbookGuard.Open(fileStream);
         var worksheet = workbook.Worksheets.FirstOrDefault();
 
         if (worksheet is null)
@@ -1915,7 +1915,7 @@ public sealed class ExcelImportService : IExcelImportService
 
     public async Task<ExcelParseResult<BankingAllowanceImportRow>> ParseEngineeringAllowancesExcelAsync(Stream fileStream, CancellationToken cancellationToken = default)
     {
-        using var workbook = new XLWorkbook(fileStream);
+        using var workbook = ExcelWorkbookGuard.Open(fileStream);
         var worksheet = workbook.Worksheets.FirstOrDefault();
 
         if (worksheet is null)
@@ -2110,7 +2110,7 @@ public sealed class ExcelImportService : IExcelImportService
 
     public async Task<ExcelParseResult<BankingAllowanceImportRow>> ParseLegalAllowancesExcelAsync(Stream fileStream, decimal defaultPercentage = 35m, CancellationToken cancellationToken = default)
     {
-        using var workbook = new XLWorkbook(fileStream);
+        using var workbook = ExcelWorkbookGuard.Open(fileStream);
         var worksheet = workbook.Worksheets.FirstOrDefault();
 
         if (worksheet is null)
@@ -2294,7 +2294,7 @@ public sealed class ExcelImportService : IExcelImportService
         Dictionary<string, decimal>? customRates = null,
         CancellationToken cancellationToken = default)
     {
-        using var workbook = new XLWorkbook(fileStream);
+        using var workbook = ExcelWorkbookGuard.Open(fileStream);
         var worksheet = workbook.Worksheets.FirstOrDefault();
 
         if (worksheet is null)
@@ -2654,7 +2654,7 @@ public sealed class ExcelImportService : IExcelImportService
         decimal defaultPercentage = 20m,
         CancellationToken cancellationToken = default)
     {
-        using var workbook = new XLWorkbook(fileStream);
+        using var workbook = ExcelWorkbookGuard.Open(fileStream);
         var worksheet = workbook.Worksheets.FirstOrDefault();
 
         if (worksheet is null)
@@ -3039,7 +3039,7 @@ public sealed class ExcelImportService : IExcelImportService
 
     public async Task<ExcelParseResult<CraftAndSocialAllowanceImportRow>> ParseCraftAndSocialAllowancesExcelAsync(Stream fileStream, CancellationToken cancellationToken = default)
     {
-        using var workbook = new XLWorkbook(fileStream);
+        using var workbook = ExcelWorkbookGuard.Open(fileStream);
         var worksheet = workbook.Worksheets.FirstOrDefault();
 
         if (worksheet is null)
@@ -3617,7 +3617,7 @@ public sealed class ExcelImportService : IExcelImportService
 
     public async Task<ExcelParseResult<MaritalStatusImportRow>> ParseMaritalStatusExcelAsync(Stream fileStream, CancellationToken cancellationToken = default)
     {
-        using var workbook = new XLWorkbook(fileStream);
+        using var workbook = ExcelWorkbookGuard.Open(fileStream);
         var worksheet = workbook.Worksheets.FirstOrDefault();
 
         if (worksheet is null)
@@ -3855,7 +3855,7 @@ public sealed class ExcelImportService : IExcelImportService
 
     public async Task<MartyrsImportPreviewResponse> ParseMartyrsExcelAsync(Stream fileStream, CancellationToken cancellationToken = default)
     {
-        using var workbook = new XLWorkbook(fileStream);
+        using var workbook = ExcelWorkbookGuard.Open(fileStream);
         var worksheet = workbook.Worksheets.FirstOrDefault();
 
         if (worksheet is null)
@@ -4164,7 +4164,7 @@ public sealed class ExcelImportService : IExcelImportService
 
     public async Task<ExcelParseResult<FinancialAccountImportRow>> ParseFinancialAccountsExcelAsync(Stream fileStream, CancellationToken cancellationToken = default)
     {
-        using var workbook = new XLWorkbook(fileStream);
+        using var workbook = ExcelWorkbookGuard.Open(fileStream);
         var worksheet = workbook.Worksheets.FirstOrDefault();
 
         if (worksheet is null)
@@ -4389,7 +4389,7 @@ public sealed class ExcelImportService : IExcelImportService
 
     public async Task<ExcelParseResult<JobTitleImportRow>> ParseJobTitlesExcelAsync(Stream fileStream, CancellationToken cancellationToken = default)
     {
-        using var workbook = new XLWorkbook(fileStream);
+        using var workbook = ExcelWorkbookGuard.Open(fileStream);
 
         // Find the best worksheet that contains JobTitle and preferably JobFamily:
         IXLWorksheet? worksheet = null;
@@ -4733,7 +4733,7 @@ public sealed class ExcelImportService : IExcelImportService
 
     public async Task<ExcelParseResult<LastAllowanceDateImportRow>> ParseLastAllowanceDateExcelAsync(Stream fileStream, CancellationToken cancellationToken = default)
     {
-        using var workbook = new XLWorkbook(fileStream);
+        using var workbook = ExcelWorkbookGuard.Open(fileStream);
         var worksheet = workbook.Worksheets.FirstOrDefault();
 
         if (worksheet is null)
