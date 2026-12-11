@@ -150,14 +150,14 @@ jobs:
     - name: Scan working tree (blocking)
       run: >
         docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.28.0
-        dir /repo --redact --no-banner --exit-code 1
+        dir /repo --config /repo/.gitleaks.toml --redact --no-banner --exit-code 1
         --report-format sarif --report-path /repo/gitleaks-tree.sarif
 
     - name: Scan git history (report only - history rewrite / key rotation needs institutional authorisation)
       continue-on-error: true
       run: >
         docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.28.0
-        git /repo --redact --no-banner --exit-code 1
+        git /repo --config /repo/.gitleaks.toml --redact --no-banner --exit-code 1
         --report-format sarif --report-path /repo/gitleaks-history.sarif
 
     - name: Upload redacted reports

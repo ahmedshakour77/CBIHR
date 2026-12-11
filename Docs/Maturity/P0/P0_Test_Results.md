@@ -67,3 +67,13 @@ Temporary LocalDB databases were dropped after validation.
 ## 6. Not yet executed
 
 The GitHub Actions workflow (`.github/workflows/ci.yml`) has been written and every command in it was run locally, but **the workflow itself has not run on GitHub yet**. In particular gitleaks, CodeQL, artefact attestation and the Windows runner's LocalDB have not been exercised there. The first run must be observed (R-12).
+
+## 7. First GitHub run - secret scanning
+
+The first run of the `secret-scan` job failed the blocking working-tree scan with 4 gitleaks findings (`generic-api-key` class). Review of the candidate lines, with values masked, showed only non-secrets:
+- the public FIDO2 Android signing-certificate fingerprint;
+- fingerprinted asset names in a Blazor import map (`scratch_home.html`);
+- content hashes in `skills-lock.json`;
+- synthetic storage paths in photo tests.
+
+`.gitleaks.toml` keeps all default rules and adds four narrow, documented allowlists, one per value class. Locally, each flagged line matches exactly one allowlist and a realistic fake secret matches none. Confirmation is pending the next CI run. If the scan still fails, the redacted SARIF in the `secret-scan` artefact lists the exact file, line and rule.

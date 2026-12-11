@@ -1,0 +1,33 @@
+# P0-02 secret scanning configuration. All default gitleaks rules stay active.
+# Each allowlist below targets ONE reviewed class of public / synthetic values that the
+# generic-api-key rule reports as false positives. Do not add broad path or rule exclusions:
+# a new exception needs a description and a review (see Docs/Maturity/P0/P0_Security_Findings.md, SEC-CFG-02).
+title = "API.HR.Node gitleaks configuration"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "FIDO2 Android origin: SHA-256 fingerprint of the app's PUBLIC signing certificate (public by design)"
+regexTarget = "match"
+regexes = [ '''android:apk-key-hash:[A-Za-z0-9_-]{43}''' ]
+
+[[allowlists]]
+description = "Package / content integrity hashes in lock files and the SBOM (public checksums)"
+paths = [
+  '''(^|/)packages\.lock\.json$''',
+  '''(^|/)skills-lock\.json$''',
+  '''(^|/)Docs/Maturity/P0/SBOM\.json$''',
+]
+
+[[allowlists]]
+description = "Blazor import-map entries: fingerprinted static asset file names, not secrets"
+regexTarget = "line"
+regexes = [ '''"\./[^"]+\.(js|mjs|css)"\s*:\s*"\./[^"]+\.[a-z0-9]{8,12}\.[^"]*(js|mjs|css)"''' ]
+
+[[allowlists]]
+description = "Synthetic storage paths in tests (StorageKey / ThumbnailStorageKey = \"employees/...\")"
+condition = "AND"
+paths = [ '''(^|/)API\.HR\.Node\.Tests/[^/]+\.cs$''' ]
+regexTarget = "line"
+regexes = [ '''StorageKey\s*=\s*"employees/[A-Za-z0-9_/.-]+"''' ]
