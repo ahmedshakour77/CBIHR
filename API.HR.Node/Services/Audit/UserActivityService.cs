@@ -125,11 +125,16 @@ public sealed class UserActivityService : IUserActivityService, IHostedService, 
 
         _writeChannel = Channel.CreateBounded<UserActivityEvent>(new BoundedChannelOptions(10_000)
         {
-            FullMode = BoundedChannelFullMode.DropOldest,
+            FullMode = BoundedChannelFullMode.DropWrite,
             SingleReader = true,
             SingleWriter = false
         });
     }
+
+    // P0-Final (FC-08): tamper-evident hash chain state per day file. Guarded by _chainLock
+    // because the background writer and the fail-safe direct writer both append.
+    private readonly object _chainLock = new();
+    private readonly Dictionary<string, DayChainState> _chainStates = new();
 
     /// <summary>P0-05 / P0-09 retention: activity trail files older than this are deleted.</summary>
     internal static readonly TimeSpan ActivityRetention = TimeSpan.FromDays(180);
@@ -186,7 +191,69 @@ public sealed class UserActivityService : IUserActivityService, IHostedService, 
         }
 
         EnqueueMemory(evt);
-        _writeChannel.Writer.TryWrite(evt);
+
+        // P0-Final (FC-08): the queue must never silently lose a security event. When it
+        // is full, write the event directly (chained append) and raise a security alert.
+        if (!_writeChannel.Writer.TryWrite(evt))
+        {
+            _logger.LogWarning(
+                "User activity write queue is FULL ({Capacity} events); writing event {ActionCode} directly to the audit trail and alerting.",
+                10_000, evt.ActionCode);
+            AppendDirectToDisk(evt);
+        }
+    }
+
+    /// <summary>
+    /// Fail-safe synchronous chained append used when the bounded queue is full. The
+    /// event goes to the same tamper-evident trail, under the same chain lock the
+    /// background writer uses, so chain integrity is preserved.
+    /// </summary>
+    private void AppendDirectToDisk(UserActivityEvent evt)
+    {
+        try
+        {
+            var day = evt.TimestampUtc.UtcDateTime.ToString("yyyy-MM-dd");
+            var filePath = Path.Combine(_logsFolder, $"activity-{day}.jsonl");
+            lock (_chainLock)
+            {
+                var state = GetChainState(day, filePath);
+                var canonical = JsonSerializer.Serialize(evt, JsonOptions);
+                var next = ActivityLogChain.Append(state, canonical);
+                File.AppendAllText(filePath,
+                    ActivityLogChain.WrapLine(next.LastSequence, state.LastHash, next.LastHash, canonical) + "\n",
+                    Encoding.UTF8);
+                _chainStates[day] = next;
+            }
+        }
+        catch (Exception ex)
+        {
+            // Last resort: the event could not be persisted. Log loudly — this is a
+            // security-relevant failure, not routine noise.
+            _logger.LogError(ex, "FAILED to persist user activity event {ActionCode} for user {UserId} — audit event lost.",
+                evt.ActionCode, evt.UserId ?? evt.UserName);
+        }
+    }
+
+    /// <summary>
+    /// P0-Final (FC-08): verifies the tamper-evident chain of every activity trail file
+    /// still on disk. Files are never modified by verification.
+    /// </summary>
+    public IReadOnlyList<AuditLogDayVerification> VerifyTrail()
+    {
+        var results = new List<AuditLogDayVerification>();
+        foreach (var file in Directory.EnumerateFiles(_logsFolder, "activity-*.jsonl").OrderBy(f => f))
+        {
+            try
+            {
+                var day = Path.GetFileNameWithoutExtension(file)["activity-".Length..];
+                results.Add(ActivityLogChain.VerifyDay(day, File.ReadLines(file, Encoding.UTF8), JsonOptions));
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Could not verify activity trail file {File}.", Path.GetFileName(file));
+            }
+        }
+        return results;
     }
 
     public void RecordFromPrincipal(
@@ -432,12 +499,48 @@ public sealed class UserActivityService : IUserActivityService, IHostedService, 
         {
             var filePath = Path.Combine(_logsFolder, $"activity-{dayGroup.Key}.jsonl");
             var sb = new StringBuilder();
-            foreach (var evt in dayGroup)
+            lock (_chainLock)
             {
-                sb.AppendLine(JsonSerializer.Serialize(evt, JsonOptions));
+                var state = GetChainState(dayGroup.Key, filePath);
+                foreach (var evt in dayGroup)
+                {
+                    // P0-Final (FC-08): every event is wrapped in the tamper-evident chain.
+                    var canonical = JsonSerializer.Serialize(evt, JsonOptions);
+                    var next = ActivityLogChain.Append(state, canonical);
+                    sb.AppendLine(ActivityLogChain.WrapLine(next.LastSequence, state.LastHash, next.LastHash, canonical));
+                    state = next;
+                }
+                _chainStates[dayGroup.Key] = state;
             }
             await File.AppendAllTextAsync(filePath, sb.ToString(), Encoding.UTF8, ct);
         }
+    }
+
+    /// <summary>
+    /// Returns the chain state to append after. Initialized from the tail of the existing
+    /// day file so the chain survives restarts; wrapped (chained) lines advance the state,
+    /// legacy lines are counted but cannot extend it.
+    /// </summary>
+    private DayChainState GetChainState(string day, string filePath)
+    {
+        if (_chainStates.TryGetValue(day, out var cached))
+        {
+            return cached;
+        }
+
+        var state = new DayChainState(0, ActivityLogChain.GenesisHash(day));
+        if (File.Exists(filePath))
+        {
+            foreach (var line in File.ReadLines(filePath, Encoding.UTF8))
+            {
+                if (ActivityLogChain.TryUnwrap(line, JsonOptions, out var wrapped) && wrapped is not null)
+                {
+                    state = new DayChainState(wrapped.Sequence, wrapped.EntryHash);
+                }
+            }
+        }
+        _chainStates[day] = state;
+        return state;
     }
 
     private void LoadRecentFilesIntoMemory()
@@ -457,7 +560,12 @@ public sealed class UserActivityService : IUserActivityService, IHostedService, 
                     if (string.IsNullOrWhiteSpace(line)) continue;
                     try
                     {
-                        var evt = JsonSerializer.Deserialize<UserActivityEvent>(line, JsonOptions);
+                        // P0-Final (FC-08): new lines are chain-wrapped; unwrap the inner
+                        // event. Legacy bare-event lines deserialize directly as before.
+                        var payload = ActivityLogChain.TryUnwrap(line, JsonOptions, out var wrapped) && wrapped is not null
+                            ? wrapped.EventJson
+                            : line;
+                        var evt = JsonSerializer.Deserialize<UserActivityEvent>(payload, JsonOptions);
                         if (evt != null)
                         {
                             EnqueueMemory(evt);

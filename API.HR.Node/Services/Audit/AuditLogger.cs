@@ -83,6 +83,8 @@ public sealed class AuditLogger(
         "MAGIC_LINK_REVOKED" => "إبطال رابط دخول مؤقت",
         "FORCE_LOGOUT_USER" => "إنهاء جلسات مستخدم إجبارياً (Force Logout)",
         "RELINK_USER_EMPLOYEE" => "تغيير الموظف المرتبط بحساب مستخدم",
+        "NATIONAL_CARD_VIEW" => "استعراض بيانات البطاقة الوطنية الموحدة (قراءة حساسة)",
+        "PASSPORT_VIEW" => "استعراض صور جواز سفر (قراءة حساسة)",
         "ProfilePhotoUploaded" => "رفع صورة شخصية لموظف",
         "ProfilePhotoReplaced" => "تحديث الصورة الشخصية لموظف",
         "ProfilePhotoDeleted" => "حذف الصورة الشخصية لموظف",

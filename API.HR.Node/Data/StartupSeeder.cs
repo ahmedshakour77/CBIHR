@@ -31,12 +31,43 @@ public static class StartupSeeder
         var dbContext = services.GetRequiredService<ApplicationDbContext>();
         var logger = services.GetRequiredService<ILogger<ApplicationDbContext>>();
 
-        // Migrate on startup defaults to true ONLY in Development. In Production, migrations
-        // must be applied via deployment pipelines unless explicitly configured.
-        var defaultMigrate = app.Environment.IsDevelopment();
-        if (app.Configuration.GetValue("Database:MigrateOnStartup", defaultMigrate))
+        // P0-Final (FC-01 §2.6): automatic migrations are forbidden in Production and
+        // Staging. Development may migrate when explicitly enabled. Testing migrates ONLY
+        // as an explicit, fully-gated opt-in for a disposable isolated test database:
+        //   Database:MigrateOnStartup=true
+        //   + DatabaseSecurity:AllowAutomaticMigrations=true
+        //   + DatabaseSecurity:EnforceAllowlist=true (a declared approved test database)
+        //   + DatabaseSecurity:AllowAutomaticDatabaseCreation=true
+        // Every gate is re-checked against the centralized connection policy, so a
+        // misconfigured environment fails closed. Production schema changes go through
+        // the approved deployment procedure (reviewable idempotent SQL scripts).
+        var migrateRequested = app.Configuration.GetValue("Database:MigrateOnStartup", app.Environment.IsDevelopment());
+        var automaticMigrationsAllowed = app.Configuration.GetValue("DatabaseSecurity:AllowAutomaticMigrations", false);
+        if (migrateRequested && automaticMigrationsAllowed)
         {
-            await dbContext.Database.MigrateAsync();
+            var policy = app.Configuration.GetSection(Security.Database.DatabaseSecurityOptions.SectionName)
+                .Get<Security.Database.DatabaseSecurityOptions>() ?? new Security.Database.DatabaseSecurityOptions();
+            var isolatedTestDatabase = app.Environment.IsEnvironment("Testing")
+                && policy.EnforceAllowlist
+                && policy.AllowAutomaticDatabaseCreation;
+
+            if (app.Environment.IsDevelopment() || isolatedTestDatabase)
+            {
+                await dbContext.Database.MigrateAsync();
+            }
+            else
+            {
+                logger.LogWarning(
+                    "Automatic migrations were requested but are not permitted in {Environment}. " +
+                    "Apply migrations through the approved deployment procedure instead.",
+                    app.Environment.EnvironmentName);
+            }
+        }
+        else if (migrateRequested && !app.Environment.IsDevelopment())
+        {
+            logger.LogWarning(
+                "Database:MigrateOnStartup was requested but DatabaseSecurity:AllowAutomaticMigrations is false. " +
+                "Apply migrations through the approved deployment procedure instead.");
         }
 
         // Fail-safe raw DDL operations (CREATE/ALTER TABLE) are restricted strictly to Development

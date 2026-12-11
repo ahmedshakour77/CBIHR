@@ -75,6 +75,20 @@ public sealed class IsolatedAppFactory : WebApplicationFactory<Program>
         Environment.SetEnvironmentVariable("Database__MigrateOnStartup", "true");
         Environment.SetEnvironmentVariable("TelegramBot__Enabled", "false");
         Environment.SetEnvironmentVariable("Licensing__QuestPdf", "Community");
+
+        // P0-Final (FC-01): declare the approved test database through the same centralized
+        // policy the application enforces — Testing environments MUST allow-list their
+        // database, so a misconfigured test host fails closed instead of drifting.
+        // AllowAutomaticMigrations + AllowAutomaticDatabaseCreation are the explicit,
+        // fully-gated opt-in that lets the app migrate ONLY this disposable test database.
+        Environment.SetEnvironmentVariable("DatabaseSecurity__EnforceAllowlist", "true");
+        Environment.SetEnvironmentVariable("DatabaseSecurity__AllowedServer", "(localdb)\\MSSQLLocalDB");
+        Environment.SetEnvironmentVariable("DatabaseSecurity__AllowedDatabase", TestDatabase);
+        Environment.SetEnvironmentVariable("DatabaseSecurity__AllowAutomaticDatabaseCreation", "true");
+        Environment.SetEnvironmentVariable("DatabaseSecurity__AllowAutomaticMigrations", "true");
+        // P0-Final (FC-02): enable the test-only auth scheme for positive-path tests.
+        // (Testing environment + this flag are both re-checked by the handler itself.)
+        Environment.SetEnvironmentVariable("Testing__EnableTestAuth", "true");
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -124,7 +138,8 @@ public sealed class EndpointAuthorizationMatrixTests(IsolatedAppFactory factory)
     [
         "/api/auth/",                     // login, refresh, logout, AD/Microsoft/passkey ceremonies (pre-session)
         "/api/network/aml-connectivity",  // pre-login probe: decides whether domain sign-in is offered
-        "/api/canva/callback"             // OAuth redirect target; protected by the one-time state value
+        "/api/canva/callback",            // OAuth redirect target; protected by the one-time state value
+        "/api/csp-report"                 // FC-06: browser CSP violation reports carry no credentials by design
     ];
 
     private IReadOnlyList<RouteEndpoint> ApiEndpoints() =>

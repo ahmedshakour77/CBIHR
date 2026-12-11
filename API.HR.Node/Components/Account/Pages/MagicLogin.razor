@@ -83,14 +83,9 @@
                     </button>
                 </form>
 
-                <script>
-                    (function () {
-                        setTimeout(function () {
-                            var form = document.getElementById('magic-login-auto-form');
-                            if (form) { form.submit(); }
-                        }, 300);
-                    })();
-                </script>
+                @* P0-Final (FC-06): the auto-submit moved to js/magic-login-auto.js (external
+                   script) so the CSP can drop inline-script allowances. *@
+                <script src="js/magic-login-auto.js"></script>
             }
             else if (tokenState.Status == MagicLoginTokenStatus.Expired)
             {

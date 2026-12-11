@@ -1,11 +1,14 @@
 using System.Security.Claims;
 using API.HR.Node.Data;
 using API.HR.Node.Security;
+using API.HR.Node.Services.Audit;
 using API.HR.Node.Services.Storage;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace API.HR.Node.Endpoints;
 
@@ -42,6 +45,8 @@ public static class EmployeePassportEndpoints
     private static async Task<IResult> GetPassportImage(
         int id,
         ClaimsPrincipal principal,
+        IAuditLogger auditLogger,
+        HttpContext httpContext,
         UserManager<ApplicationUser> userManager,
         ApplicationDbContext db,
         IFileStorageService storage,
@@ -67,6 +72,8 @@ public static class EmployeePassportEndpoints
                 return Results.Forbid();
             }
         }
+
+        await AuditPassportViewAsync(auditLogger, httpContext, principal, passport, cancellationToken);
 
         var key = passport.PassportImageKey;
         if (string.IsNullOrWhiteSpace(key) || !await storage.ExistsAsync(key, cancellationToken))
@@ -89,6 +96,8 @@ public static class EmployeePassportEndpoints
     private static async Task<IResult> GetPassportBiometricPhoto(
         int id,
         ClaimsPrincipal principal,
+        IAuditLogger auditLogger,
+        HttpContext httpContext,
         UserManager<ApplicationUser> userManager,
         ApplicationDbContext db,
         IFileStorageService storage,
@@ -114,6 +123,8 @@ public static class EmployeePassportEndpoints
                 return Results.Forbid();
             }
         }
+
+        await AuditPassportViewAsync(auditLogger, httpContext, principal, passport, cancellationToken);
 
         var key = passport.BiometricPhotoKey;
         if (string.IsNullOrWhiteSpace(key) || !await storage.ExistsAsync(key, cancellationToken))
@@ -183,6 +194,38 @@ public static class EmployeePassportEndpoints
         }
 
         return Results.Ok(passport);
+    }
+
+    /// <summary>
+    /// P0-Final (FC-03/FC-08): viewing passport imagery is a sensitive read; record it.
+    /// Audit failure never blocks the read but is logged loudly with only a fingerprint.
+    /// </summary>
+    private static async Task AuditPassportViewAsync(
+        IAuditLogger auditLogger,
+        HttpContext httpContext,
+        ClaimsPrincipal principal,
+        EmployeePassport passport,
+        CancellationToken ct)
+    {
+        try
+        {
+            await auditLogger.LogAsync(
+                "PASSPORT_VIEW",
+                passport.Employee?.EmployeeID ?? string.Empty,
+                photoId: null,
+                success: true,
+                principal,
+                httpContext.Connection.RemoteIpAddress?.ToString(),
+                httpContext.Request.Headers.UserAgent.ToString(),
+                correlationId: $"passport-{passport.Id}",
+                cancellationToken: ct);
+        }
+        catch (Exception ex)
+        {
+            httpContext.RequestServices.GetRequiredService<ILoggerFactory>()
+                .CreateLogger("SensitiveReadAudit")
+                .LogError(ex, "FAILED to audit PASSPORT_VIEW for passport {PassportId}.", passport.Id);
+        }
     }
 
     private static async Task<string?> GetCurrentEmployeeIdAsync(

@@ -170,6 +170,7 @@ public class NotificationService : INotificationService
         NotificationType type = NotificationType.Info,
         string? linkUrl = null,
         string? metadataJson = null,
+        string? dedupKey = null,
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(userId))
@@ -177,8 +178,28 @@ public class NotificationService : INotificationService
             throw new ArgumentException("UserId cannot be null or empty.", nameof(userId));
         }
 
+        dedupKey = string.IsNullOrWhiteSpace(dedupKey) ? null : dedupKey.Trim();
+        if (dedupKey is not null && dedupKey.Length > 128)
+        {
+            dedupKey = API.HR.Node.Services.Logging.LogSanitizer.Fingerprint(dedupKey);
+        }
+
         return await ExecuteAsync(async db =>
         {
+            // Fast path: an existing row with the same key means this business event was
+            // already notified. (The filtered unique index remains the authority for
+            // concurrent submissions; this pre-check makes single-writer replays cheap.)
+            if (dedupKey is not null)
+            {
+                var already = await db.UserNotifications.AsNoTracking()
+                    .FirstOrDefaultAsync(n => n.DedupKey == dedupKey, cancellationToken);
+                if (already is not null)
+                {
+                    _logger.LogInformation("Notification dedup: returning existing #{Id} for key {DedupKey}", already.Id, dedupKey);
+                    return MapToDto(already);
+                }
+            }
+
             var notification = new UserNotification
             {
                 UserId = userId,
@@ -188,28 +209,54 @@ public class NotificationService : INotificationService
                 LinkUrl = linkUrl,
                 IsRead = false,
                 CreatedAt = DateTimeOffset.UtcNow,
-                MetadataJson = metadataJson
+                MetadataJson = metadataJson,
+                DedupKey = dedupKey
             };
 
-            db.UserNotifications.Add(notification);
-            await db.SaveChangesAsync(cancellationToken);
+            try
+            {
+                db.UserNotifications.Add(notification);
+                await db.SaveChangesAsync(cancellationToken);
+            }
+            catch (DbUpdateException ex) when (dedupKey is not null && IsUniqueViolation(ex))
+            {
+                // P0-Final (FC-10): a concurrent/replayed send of the same business event
+                // won the unique index — return the original notification, never duplicate it.
+                db.ChangeTracker.Clear();
+                var existing = await db.UserNotifications
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(n => n.DedupKey == dedupKey, cancellationToken);
+                if (existing is not null)
+                {
+                    _logger.LogInformation("Notification dedup: returning existing #{Id} for key {DedupKey}", existing.Id, dedupKey);
+                    return MapToDto(existing);
+                }
+                throw;
+            }
 
             _logger.LogInformation("Sent notification #{Id} to user {UserId}: {Title}", notification.Id, userId, title);
 
             NotifyChanged(userId);
 
-            return new UserNotificationDto(
-                notification.Id,
-                notification.UserId,
-                notification.Title,
-                notification.Message,
-                notification.Type,
-                notification.LinkUrl,
-                notification.IsRead,
-                notification.CreatedAt,
-                notification.ReadAt);
+            return MapToDto(notification);
         });
     }
+
+    private static bool IsUniqueViolation(DbUpdateException ex) =>
+        ex.InnerException is Microsoft.Data.SqlClient.SqlException sql &&
+        (sql.Number == 2601 || sql.Number == 2627);
+
+    private static UserNotificationDto MapToDto(UserNotification notification) =>
+        new(
+            notification.Id,
+            notification.UserId,
+            notification.Title,
+            notification.Message,
+            notification.Type,
+            notification.LinkUrl,
+            notification.IsRead,
+            notification.CreatedAt,
+            notification.ReadAt);
 
     private void NotifyChanged(string userId)
     {

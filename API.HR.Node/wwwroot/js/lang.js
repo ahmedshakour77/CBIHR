@@ -109,6 +109,17 @@
         }
     };
 
+    // P0-Final (FC-06): the nav "preferences" button uses a data attribute + this
+    // delegated listener instead of an inline onclick (which 'unsafe-inline' CSP would
+    // otherwise be required for).
+    document.addEventListener('click', function (e) {
+        var btn = e.target && e.target.closest ? e.target.closest('[data-hr-open-prefs]') : null;
+        if (btn) {
+            e.preventDefault();
+            window.hrOpenPreferences();
+        }
+    });
+
     document.addEventListener('click', function (e) {
         var btn = e.target && e.target.closest ? e.target.closest('[data-hr-lang-toggle]') : null;
         if (btn) {

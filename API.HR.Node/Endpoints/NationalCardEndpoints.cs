@@ -1,10 +1,13 @@
 using System.Security.Claims;
 using API.HR.Node.Data;
 using API.HR.Node.Security;
+using API.HR.Node.Services.Audit;
 using API.HR.Node.Services.IdentityDocuments;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace API.HR.Node.Endpoints;
 
@@ -20,6 +23,8 @@ public static class NationalCardEndpoints
         group.MapGet("/by-document/{query}", async (
             string query,
             INationalCardService cardService,
+            IAuditLogger auditLogger,
+            HttpContext httpContext,
             ClaimsPrincipal principal,
             UserManager<ApplicationUser> userManager,
             ApplicationDbContext db,
@@ -43,6 +48,28 @@ public static class NationalCardEndpoints
                 {
                     return Results.NotFound(new { message = "لم يتم العثور على السجل أو غير مصرح بعرضه." });
                 }
+            }
+
+            // P0-Final (FC-03/FC-08): reading a national identity card is a sensitive read;
+            // record it. Audit failure never blocks the read but is logged loudly.
+            try
+            {
+                await auditLogger.LogAsync(
+                    "NATIONAL_CARD_VIEW",
+                    card.EmployeeId.ToString(),
+                    photoId: null,
+                    success: true,
+                    principal,
+                    httpContext.Connection.RemoteIpAddress?.ToString(),
+                    httpContext.Request.Headers.UserAgent.ToString(),
+                    cancellationToken: ct);
+            }
+            catch (Exception ex)
+            {
+                httpContext.RequestServices.GetRequiredService<ILoggerFactory>()
+                    .CreateLogger("SensitiveReadAudit")
+                    .LogError(ex, "FAILED to audit NATIONAL_CARD_VIEW for query {QueryFingerprint}.",
+                        Services.Logging.LogSanitizer.Fingerprint(query));
             }
 
             return Results.Ok(card);

@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Microsoft.Extensions.Options;
 
 namespace API.HR.Node.Security;
 
@@ -8,6 +9,12 @@ namespace API.HR.Node.Security;
 /// a caller may act on an employee's record when it is their OWN record,
 /// or when they hold the specific feature permission for that record type.
 /// Coarse signals such as <see cref="StaffRoles.IsStaff"/> are never enough.
+///
+/// P0-Final (FC-02): this type is now a thin façade over the centralized
+/// <see cref="AdministrativeScopeAuthorizationService"/> so endpoints keep a stable API
+/// while the rule lives in exactly one place. The service instance is supplied from DI
+/// at startup; when none was configured (isolated unit tests) a default engine with
+/// organizational-unit scoping disabled is used.
 /// </summary>
 public static class RecordAccess
 {
@@ -23,6 +30,16 @@ public static class RecordAccess
 
     public readonly record struct Decision(Outcome Outcome, string? TargetEmployeeId);
 
+    private static readonly AdministrativeScopeAuthorizationService DefaultEngine =
+        new(Microsoft.Extensions.Options.Options.Create(new AdministrativeScopeOptions()));
+
+    private static AdministrativeScopeAuthorizationService? _engine;
+
+    /// <summary>Wired once from Program.cs so the façade uses the configured policy.</summary>
+    public static void Configure(AdministrativeScopeAuthorizationService engine) => _engine = engine;
+
+    internal static AdministrativeScopeAuthorizationService Engine => _engine ?? DefaultEngine;
+
     /// <summary>
     /// True when <paramref name="targetEmployeeId"/> is the caller's own record,
     /// or the caller holds <paramref name="permission"/> (Admin holds all).
@@ -32,20 +49,7 @@ public static class RecordAccess
         string? currentEmployeeId,
         string? targetEmployeeId,
         string permission)
-    {
-        if (principal?.Identity?.IsAuthenticated != true || string.IsNullOrWhiteSpace(targetEmployeeId))
-        {
-            return false;
-        }
-
-        if (!string.IsNullOrWhiteSpace(currentEmployeeId) &&
-            string.Equals(currentEmployeeId.Trim(), targetEmployeeId.Trim(), StringComparison.OrdinalIgnoreCase))
-        {
-            return true;
-        }
-
-        return PermissionResolver.HasPermission(principal, permission);
-    }
+        => Engine.CanAccessEmployee(principal, currentEmployeeId, targetEmployeeId, permission);
 
     /// <summary>
     /// Resolves which employee a write targets. Without an explicit request the
@@ -60,18 +64,13 @@ public static class RecordAccess
         string? requestedEmployeeId,
         string permission)
     {
-        var requested = string.IsNullOrWhiteSpace(requestedEmployeeId) ? null : requestedEmployeeId.Trim();
-        var current = string.IsNullOrWhiteSpace(currentEmployeeId) ? null : currentEmployeeId.Trim();
-
-        if (requested is null)
+        var decision = Engine.ResolveTarget(principal, currentEmployeeId, requestedEmployeeId, permission);
+        var outcome = decision.Outcome switch
         {
-            return current is null
-                ? new Decision(Outcome.Missing, null)
-                : new Decision(Outcome.Allowed, current);
-        }
-
-        return CanAccessEmployee(principal, current, requested, permission)
-            ? new Decision(Outcome.Allowed, requested)
-            : new Decision(Outcome.Forbidden, null);
+            AdministrativeScopeOutcome.Allowed => Outcome.Allowed,
+            AdministrativeScopeOutcome.Forbidden => Outcome.Forbidden,
+            _ => Outcome.Missing
+        };
+        return new Decision(outcome, decision.TargetEmployeeId);
     }
 }

@@ -7,7 +7,9 @@ using System.Text.Json.Nodes;
 using API.HR.Node.Data;
 using API.HR.Node.Services.Common;
 using API.HR.Node.Services.Storage;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace API.HR.Node.Services.Telegram;
 
@@ -40,6 +42,12 @@ public sealed class TelegramBirthdayBotConfig
     public string? LastDailyBroadcastDate { get; set; }
     public List<TelegramAuthorizedChat> AuthorizedChats { get; set; } = [];
     public List<TelegramPendingChat> PendingChats { get; set; } = [];
+
+    /// <summary>
+    /// P0-Final (FC-05): DataProtection-encrypted bot token as stored on disk. The
+    /// plaintext <see cref="BotToken"/> is never persisted.
+    /// </summary>
+    public string? BotTokenProtected { get; set; }
 }
 
 public sealed record BotEmployeeBirthdayCard(
@@ -82,6 +90,15 @@ public sealed class TelegramBirthdayBotService : BackgroundService, ITelegramBir
     private readonly SemaphoreSlim _configLock = new(1, 1);
     private readonly SemaphoreSlim _pollLock = new(1, 1);
 
+    /// <summary>
+    /// P0-Final (FC-05): institutional master switch for the OPTIONAL Telegram
+    /// integration. Defaults to FALSE — the bot is inert (no polling, no sending) until
+    /// the institution explicitly approves it via ExternalServices:TelegramEnabled,
+    /// regardless of the bot's own stored IsEnabled flag.
+    /// </summary>
+    private readonly bool _policyAllowsTelegram;
+    private readonly IDataProtector? _tokenProtector;
+
     private TelegramBirthdayBotConfig _config = new();
     private long _lastUpdateOffset;
     private int _consecutiveConflicts;
@@ -96,15 +113,19 @@ public sealed class TelegramBirthdayBotService : BackgroundService, ITelegramBir
         IServiceScopeFactory scopeFactory,
         IFileStorageService storageService,
         IHostEnvironment env,
-        ILogger<TelegramBirthdayBotService> logger)
+        ILogger<TelegramBirthdayBotService> logger,
+        IOptions<API.HR.Node.Options.ExternalServiceSecurityOptions> externalServiceOptions,
+        IDataProtectionProvider? dataProtectionProvider = null)
     {
         _scopeFactory = scopeFactory;
         _storageService = storageService;
         _logger = logger;
+        _policyAllowsTelegram = externalServiceOptions.Value.TelegramEnabled;
+        _tokenProtector = dataProtectionProvider?.CreateProtector("API.HR.Node.Telegram.BotToken.v1");
 
         _httpClient = new HttpClient
         {
-            Timeout = TimeSpan.FromSeconds(45)
+            Timeout = TimeSpan.FromSeconds(Math.Clamp(externalServiceOptions.Value.RequestTimeoutSeconds, 5, 120))
         };
 
         var appDataDir = Path.Combine(env.ContentRootPath, "App_Data");
@@ -114,10 +135,30 @@ public sealed class TelegramBirthdayBotService : BackgroundService, ITelegramBir
         LoadConfigFromDisk();
     }
 
+    /// <summary>The bot operates only when BOTH the institutional policy and the local config allow it.</summary>
+    private bool PolicyAllowsOperation => _policyAllowsTelegram && _config.IsEnabled && !string.IsNullOrWhiteSpace(_config.BotToken);
+
+    private string ProtectToken(string token) => _tokenProtector?.Protect(token) ?? token;
+
+    private string UnprotectToken(string protectedToken)
+    {
+        try
+        {
+            return _tokenProtector?.Unprotect(protectedToken) ?? protectedToken;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not decrypt the stored Telegram bot token; ignoring it.");
+            return string.Empty;
+        }
+    }
+
     public TelegramBirthdayBotConfig GetConfig()
     {
         var json = JsonSerializer.Serialize(_config);
-        return JsonSerializer.Deserialize<TelegramBirthdayBotConfig>(json) ?? new TelegramBirthdayBotConfig();
+        var clone = JsonSerializer.Deserialize<TelegramBirthdayBotConfig>(json) ?? new TelegramBirthdayBotConfig();
+        clone.BotTokenProtected = null; // the protected blob never leaves the server
+        return clone;
     }
 
     public async Task SaveConfigAsync(TelegramBirthdayBotConfig updated)
@@ -133,7 +174,15 @@ public sealed class TelegramBirthdayBotService : BackgroundService, ITelegramBir
             var enabledChanged = _config.IsEnabled != updated.IsEnabled;
 
             _config = updated;
-            var json = JsonSerializer.Serialize(_config, new JsonSerializerOptions { WriteIndented = true });
+
+            // P0-Final (FC-05): the bot token is written to disk ONLY in DataProtection-
+            // encrypted form; the plaintext field stays empty.
+            var fileConfig = GetConfig();
+            fileConfig.BotToken = string.Empty;
+            fileConfig.BotTokenProtected = string.IsNullOrWhiteSpace(updated.BotToken)
+                ? null
+                : ProtectToken(updated.BotToken);
+            var json = JsonSerializer.Serialize(fileConfig, new JsonSerializerOptions { WriteIndented = true });
             await File.WriteAllTextAsync(_configFilePath, json, Encoding.UTF8);
 
             // Only interrupt the polling loop if the token changed or the bot was toggled off/on.
@@ -159,6 +208,13 @@ public sealed class TelegramBirthdayBotService : BackgroundService, ITelegramBir
                 var parsed = JsonSerializer.Deserialize<TelegramBirthdayBotConfig>(raw);
                 if (parsed is not null)
                 {
+                    // P0-Final (FC-05): decrypt the stored token. Legacy files that still
+                    // hold a plaintext token keep working and are re-encrypted on save.
+                    if (!string.IsNullOrWhiteSpace(parsed.BotTokenProtected))
+                    {
+                        parsed.BotToken = UnprotectToken(parsed.BotTokenProtected);
+                        parsed.BotTokenProtected = null;
+                    }
                     _config = parsed;
                 }
             }
@@ -251,7 +307,7 @@ public sealed class TelegramBirthdayBotService : BackgroundService, ITelegramBir
         {
             try
             {
-                if (!_config.IsEnabled || string.IsNullOrWhiteSpace(_config.BotToken))
+                if (!PolicyAllowsOperation)
                 {
                     IsConnected = false;
                     await Task.Delay(TimeSpan.FromSeconds(3), stoppingToken);
@@ -269,7 +325,7 @@ public sealed class TelegramBirthdayBotService : BackgroundService, ITelegramBir
                     continue;
                 }
 
-                while (!loopToken.IsCancellationRequested && _config.IsEnabled && !string.IsNullOrWhiteSpace(_config.BotToken))
+                while (!loopToken.IsCancellationRequested && PolicyAllowsOperation)
                 {
                     await CheckAndRunDailyBroadcastAsync(loopToken);
                     await PollTelegramUpdatesOnceAsync(_config.BotToken, loopToken);
@@ -1154,6 +1210,11 @@ public sealed class TelegramBirthdayBotService : BackgroundService, ITelegramBir
 
     public async Task<(int SentCount, string Message)> BroadcastTodayBirthdaysNowAsync()
     {
+        if (!PolicyAllowsOperation)
+        {
+            return (0, "مشاركة بيانات الموظفين عبر Telegram معطّلة افتراضياً (سياسة المؤسسة). يلزم تفعيل خدمة خارجية معتمدة.");
+        }
+
         var token = (_config.BotToken ?? string.Empty).Trim();
         if (string.IsNullOrWhiteSpace(token))
         {
@@ -1185,6 +1246,11 @@ public sealed class TelegramBirthdayBotService : BackgroundService, ITelegramBir
 
     public async Task<(bool Ok, string Message)> SendEmployeeBirthdayToChatsAsync(string employeeId)
     {
+        if (!PolicyAllowsOperation)
+        {
+            return (false, "مشاركة بيانات الموظفين عبر Telegram معطّلة افتراضياً (سياسة المؤسسة). يلزم تفعيل خدمة خارجية معتمدة.");
+        }
+
         var token = (_config.BotToken ?? string.Empty).Trim();
         if (string.IsNullOrWhiteSpace(token))
         {

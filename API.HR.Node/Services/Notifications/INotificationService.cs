@@ -36,6 +36,12 @@ public interface INotificationService
         NotificationType type = NotificationType.Info,
         string? linkUrl = null,
         string? metadataJson = null,
+        /// <summary>
+        /// P0-Final (FC-10): transaction-scoped dedup key. When supplied, a concurrent or
+        /// replayed send with the same key returns the original notification instead of
+        /// creating a duplicate.
+        /// </summary>
+        string? dedupKey = null,
         CancellationToken cancellationToken = default);
 
     event Action<string>? OnNotificationChanged;

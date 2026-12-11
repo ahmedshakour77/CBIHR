@@ -24,7 +24,8 @@ public static class EmployeeDossierPdfEndpoints
 
         var group = endpoints.MapGroup("/api/employees/{employeeID}/dossier-pdf")
             .WithTags("Employee Dossier PDF")
-            .RequireAuthorization(AuthorizationPolicies.ApiBearer);
+            .RequireAuthorization(AuthorizationPolicies.ApiBearer)
+            .RequireFreshSession();
 
         group.MapGet("", GetEmployeeDossierPdf)
             .WithName("GetEmployeeDossierPdf")

@@ -169,12 +169,24 @@ public sealed class EmployeeFinancialService : IEmployeeFinancialService
 
         // 1. Idempotency (P0-11): the key is persisted under a unique index, so a repeated
         // submission returns the original movement instead of recording it twice.
+        // P0-Final (FC-10): a key replayed with DIFFERENT content is a conflict, not a
+        // replay — a client must never launder a different transaction through a used key.
         if (!string.IsNullOrWhiteSpace(idempotencyKey))
         {
             idempotencyKey = idempotencyKey.Trim();
             var existing = await FindByIdempotencyKeyAsync(employeeId, idempotencyKey, ct);
             if (existing is not null)
             {
+                if (existing.TransactionType != type || existing.Amount != amount)
+                {
+                    _logger.LogWarning(
+                        "Idempotency key {Key} reused with different content for employee #{EmployeeId} " +
+                        "(stored {StoredType}/{StoredAmount}, requested {RequestedType}/{RequestedAmount}).",
+                        idempotencyKey, employeeId, existing.TransactionType, existing.Amount, type, amount);
+                    throw new InvalidOperationException(
+                        "FINANCIAL_IDEMPOTENCY_MISMATCH: مفتاح تكرار الطلب استُخدم سابقاً لحركة مالية مختلفة المحتوى. رُفضت العملية.");
+                }
+
                 _logger.LogInformation("Idempotent replay: returning existing transaction {TransactionId} for employee #{EmployeeId}", existing.Id, employeeId);
                 return existing;
             }
@@ -273,12 +285,18 @@ public sealed class EmployeeFinancialService : IEmployeeFinancialService
         }
         catch (DbUpdateException ex) when (!string.IsNullOrWhiteSpace(idempotencyKey))
         {
-            // A concurrent request with the same key won the unique index: return its result.
+            // A concurrent request with the same key won the unique index: return its result
+            // only when the content matches (FC-10).
             await dbTx.RollbackAsync(ct);
             _db.ChangeTracker.Clear();
             var existing = await FindByIdempotencyKeyAsync(employeeId, idempotencyKey, ct);
             if (existing is not null)
             {
+                if (existing.TransactionType != type || existing.Amount != amount)
+                {
+                    throw new InvalidOperationException(
+                        "FINANCIAL_IDEMPOTENCY_MISMATCH: مفتاح تكرار الطلب استُخدم سابقاً لحركة مالية مختلفة المحتوى. رُفضت العملية.", ex);
+                }
                 return existing;
             }
             throw new InvalidOperationException("FINANCIAL_WRITE_FAILED: تعذر تسجيل الحركة المالية.", ex);

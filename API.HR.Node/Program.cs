@@ -4,6 +4,7 @@ using API.HR.Node.Data;
 using API.HR.Node.Endpoints;
 using API.HR.Node.Options;
 using API.HR.Node.Security;
+using API.HR.Node.Security.Database;
 using API.HR.Node.Services.Audit;
 using API.HR.Node.Services.Images;
 using API.HR.Node.Services.ProfilePhotos;
@@ -112,6 +113,17 @@ builder.Services.AddRazorComponents()
 
 builder.Services.AddProblemDetails();
 builder.Services.AddHttpClient();
+// P0-Final (FC-05): the MicrosoftGraph named client was resolved but never configured —
+// give it an explicit base address and the policy-driven timeout (no ambient defaults).
+builder.Services.AddHttpClient("MicrosoftGraph")
+    .ConfigureHttpClient((services, client) =>
+    {
+        var external = services.GetRequiredService<Microsoft.Extensions.Options.IOptions<ExternalServiceSecurityOptions>>().Value;
+        client.BaseAddress = new Uri("https://graph.microsoft.com/v1.0/");
+        client.Timeout = TimeSpan.FromSeconds(Math.Clamp(external.RequestTimeoutSeconds, 5, 120));
+    });
+builder.Services.Configure<ExternalServiceSecurityOptions>(
+    builder.Configuration.GetSection(ExternalServiceSecurityOptions.SectionName));
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddSingleton<ActionLoggingInterceptor>();
 
@@ -253,6 +265,29 @@ builder.Services.AddHttpClient<API.HR.Node.Services.Canva.ICanvaService, API.HR.
 builder.Services.AddSingleton<IAuthorizationHandler, PermissionAuthorizationHandler>();
 builder.Services.AddScoped<IClaimsTransformation, DatabaseClaimsTransformation>();
 builder.Services.AddScoped<IUserClaimsPrincipalFactory<ApplicationUser>, ApplicationUserClaimsPrincipalFactory>();
+
+// P0-Final (FC-02): centralized administrative-scope authorization. One service decides
+// record-level access (own record or feature permission, deny by default); the
+// organizational-unit scope resolver is only consulted when the institution enables
+// Authorization:Scope:EnableOrganizationalUnitScoping (decision SEC-AUTHZ-15).
+builder.Services.Configure<AdministrativeScopeOptions>(
+    builder.Configuration.GetSection(AdministrativeScopeOptions.SectionName));
+builder.Services.AddScoped<AdministrativeUnitScopeResolver>();
+builder.Services.AddScoped<AdministrativeScopeAuthorizationService>(services =>
+    new AdministrativeScopeAuthorizationService(
+        services.GetRequiredService<Microsoft.Extensions.Options.IOptions<AdministrativeScopeOptions>>(),
+        services.GetRequiredService<AdministrativeUnitScopeResolver>(),
+        services.GetRequiredService<ILogger<AdministrativeScopeAuthorizationService>>()));
+
+// The RecordAccess façade uses the same configured options. (The static façade only
+// exposes the synchronous rule, which never consults the unit resolver; endpoints that
+// need the organizational-unit scope resolve the scoped service from DI.)
+RecordAccess.Configure(new AdministrativeScopeAuthorizationService(
+    Microsoft.Extensions.Options.Options.Create(
+        builder.Configuration.GetSection(AdministrativeScopeOptions.SectionName).Get<AdministrativeScopeOptions>()
+        ?? new AdministrativeScopeOptions()),
+    unitScopeResolver: null,
+    logger: null));
 // P0-07 (SEC-HTTP-01): X-Forwarded-* is honoured ONLY from trusted proxies. Previously the
 // trusted lists were cleared, so any client could spoof its IP (defeating per-IP rate
 // limits and audit IPs), the scheme, and the Host used to build verification links.
@@ -447,6 +482,16 @@ authentication.AddBearerToken(IdentityConstants.BearerScheme, options =>
 authentication.AddScheme<AuthenticationSchemeOptions, BasicAuthenticationHandler>(
     BasicAuthenticationHandler.SchemeName, _ => { });
 
+// P0-Final (FC-02): test-only auth scheme for positive-path authorization tests.
+// Registered only in the Testing environment AND only when Testing:EnableTestAuth=true,
+// which no real deployment ever sets. The handler itself re-checks both gates.
+var testAuthEnabled = builder.Environment.IsEnvironment("Testing") && builder.Configuration.GetValue("Testing:EnableTestAuth", false);
+if (testAuthEnabled)
+{
+    authentication.AddScheme<AuthenticationSchemeOptions, TestAuthenticationHandler>(
+        TestAuthenticationHandler.SchemeName, _ => { });
+}
+
 var msClientId = builder.Configuration["Authentication:Microsoft:ClientId"];
 var msClientSecret = builder.Configuration["Authentication:Microsoft:ClientSecret"];
 if (!string.IsNullOrEmpty(msClientId) && !string.IsNullOrEmpty(msClientSecret))
@@ -503,6 +548,10 @@ var authBuilder = builder.Services.AddAuthorizationBuilder()
         policy.AddAuthenticationSchemes(
             IdentityConstants.BearerScheme,
             IdentityConstants.ApplicationScheme);
+        if (testAuthEnabled)
+        {
+            policy.AddAuthenticationSchemes(TestAuthenticationHandler.SchemeName);
+        }
         policy.RequireAuthenticatedUser();
     })
     .AddPolicy(AuthorizationPolicies.IntegrationBasic, policy =>
@@ -617,14 +666,31 @@ foreach (var permissionCode in FeaturePermissionCatalog.AllPermissionCodes)
 var connectionString = builder.Configuration.GetConnectionString("liveDB")
     ?? builder.Configuration.GetConnectionString("DefaultConnection")
     ?? throw new InvalidOperationException("Connection string 'liveDB' or 'DefaultConnection' not found.");
+
+// P0-Final (FC-01): centralized, fail-closed database connection policy.
+// The one resolved connection string must pass the policy BEFORE any DbContext exists.
+// There is deliberately no fallback connection string: on violation the app refuses to start.
+builder.Services.AddOptions<DatabaseSecurityOptions>()
+    .Bind(builder.Configuration.GetSection(DatabaseSecurityOptions.SectionName))
+    .Validate(DatabaseSecurityOptions.Validate, "DatabaseSecurity is inconsistent (enforced allowlist with an empty server/database, or a negative timeout).")
+    .ValidateOnStart();
+
+var databaseSecurity = builder.Configuration.GetSection(DatabaseSecurityOptions.SectionName)
+    .Get<DatabaseSecurityOptions>() ?? new DatabaseSecurityOptions();
+DatabaseConnectionValidator.ValidateOrThrow(connectionString, databaseSecurity, builder.Environment.EnvironmentName);
+
+builder.Services.AddSingleton(_ =>
+    new DatabaseConnectionGuardInterceptor(databaseSecurity, builder.Environment.EnvironmentName));
 builder.Services.AddDbContext<ApplicationDbContext>((services, options) =>
 {
     options.UseSqlServer(connectionString);
+    options.AddInterceptors(services.GetRequiredService<DatabaseConnectionGuardInterceptor>());
     options.AddInterceptors(services.GetRequiredService<ActionLoggingInterceptor>());
 });
 builder.Services.AddDbContextFactory<ApplicationDbContext>((services, options) =>
 {
     options.UseSqlServer(connectionString);
+    options.AddInterceptors(services.GetRequiredService<DatabaseConnectionGuardInterceptor>());
     options.AddInterceptors(services.GetRequiredService<ActionLoggingInterceptor>());
 }, ServiceLifetime.Scoped);
 
@@ -792,16 +858,23 @@ app.Use(async (context, next) =>
     context.Response.Headers.Append("Referrer-Policy", "strict-origin-when-cross-origin");
     context.Response.Headers.Append("Permissions-Policy", "camera=(), microphone=(), geolocation=(self)");
     context.Response.Headers.Append("X-Frame-Options", "SAMEORIGIN");
+    // P0-Final (FC-06): browsers deliver Content-Security-Policy violation reports here.
+    context.Response.Headers.Append("Reporting-Endpoints", "csp-endpoint=\"/api/csp-report\"");
     // Scripts only from this origin: an injected <script src> or a plugin object
     // cannot load, forms cannot post to other sites, and <base> cannot be moved.
-    // 'unsafe-inline' stays for now: the login page and Blazor's dev tooling use
-    // inline scripts, and nearly every page uses style="" attributes.
-    // Map tiles come from several HTTPS tile servers, hence img-src https:.
+    //
+    // Remaining exceptions, each with a concrete reason (see
+    // Docs/Maturity/P0-Final/Security_Findings_Register.md, SEC-HTTP-03):
+    //  - 'unsafe-inline' (script-src): REQUIRED by the framework-generated
+    //    <ImportMap> inline block in App.razor (asset fingerprinting). All hand-written
+    //    inline scripts were moved to external files (FC-06); the import map has no
+    //    nonce support. style-src keeps 'unsafe-inline' for the design system's style=""
+    //    attributes (hundreds of components).
+    //  - 'wasm-unsafe-eval': REQUIRED by the tesseract.js OCR engine (passport MRZ
+    //    reading) which compiles WASM at runtime.
+    //  - img-src https:: map tiles and externally hosted images.
     context.Response.Headers.Append("Content-Security-Policy", string.Join("; ",
         "default-src 'self'",
-        // P0-07 (SEC-HTTP-03): 'unsafe-eval' removed (no bundled script needs it; the only
-        // new Function() is webpack's guarded globalThis fallback in tesseract's worker).
-        // 'unsafe-inline' remains: see P0_Residual_Risks.md (RR-HTTP-01).
         "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'",
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
         "font-src 'self' data: https://fonts.gstatic.com",
@@ -814,7 +887,9 @@ app.Use(async (context, next) =>
         "object-src 'none'",
         "base-uri 'self'",
         "frame-ancestors 'self'",
-        "form-action 'self' https://login.microsoftonline.com https://login.live.com"));
+        "form-action 'self' https://login.microsoftonline.com https://login.live.com",
+        "report-uri /api/csp-report",
+        "report-to csp-endpoint"));
     await next();
 });
 
@@ -841,6 +916,42 @@ app.UseStaticFiles(new StaticFileOptions
 app.MapStaticAssets();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
+
+// P0-Final (FC-06): Content-Security-Policy violation reporting. Anonymous by design —
+// browsers send reports without credentials. Only the directive/URI metadata is logged,
+// sanitized and size-capped, never arbitrary page content.
+app.MapPost("/api/csp-report", async (HttpContext context, ILoggerFactory loggerFactory) =>
+{
+    CspViolationReport? report;
+    try
+    {
+        report = await System.Text.Json.JsonSerializer.DeserializeAsync<CspViolationReport>(
+            context.Request.Body, cancellationToken: context.RequestAborted);
+    }
+    catch
+    {
+        return Results.BadRequest();
+    }
+    if (report?.CspReport is null)
+    {
+        return Results.Ok();
+    }
+
+    var r = report.CspReport;
+    var logger = loggerFactory.CreateLogger("CspReport");
+    string Clean(string? value, int max) =>
+        API.HR.Node.Services.Logging.LogSanitizer.ForLog(value ?? "-")[..Math.Min(max, API.HR.Node.Services.Logging.LogSanitizer.ForLog(value ?? "-").Length)];
+    logger.LogWarning(
+        "CSP violation: directive={Directive} blocked={BlockedUri} document={DocumentUri} disposition={Disposition}",
+        Clean(r.ViolatedDirective ?? r.EffectiveDirective, 120),
+        Clean(r.BlockedUri, 200),
+        Clean(r.DocumentUri, 200),
+        r.Disposition ?? "-");
+    return Results.Ok();
+}).AllowAnonymous()
+  .DisableAntiforgery()
+  .WithName("CspReport")
+  .ExcludeFromDescription();
 
 // Add additional endpoints required by the Identity /Account Razor components.
 app.MapAdditionalIdentityEndpoints();
@@ -881,3 +992,19 @@ api.MapGet("/api/network/aml-connectivity", (API.HR.Node.Services.Network.IAmlCo
     .AllowAnonymous();
 
 app.Run();
+
+// P0-Final (FC-06): CSP violation report payload (browser Reporting API format).
+internal sealed class CspViolationReport
+{
+    [System.Text.Json.Serialization.JsonPropertyName("csp-report")]
+    public CspReportBody? CspReport { get; set; }
+}
+
+internal sealed class CspReportBody
+{
+    [System.Text.Json.Serialization.JsonPropertyName("document-uri")] public string? DocumentUri { get; set; }
+    [System.Text.Json.Serialization.JsonPropertyName("violated-directive")] public string? ViolatedDirective { get; set; }
+    [System.Text.Json.Serialization.JsonPropertyName("effective-directive")] public string? EffectiveDirective { get; set; }
+    [System.Text.Json.Serialization.JsonPropertyName("blocked-uri")] public string? BlockedUri { get; set; }
+    [System.Text.Json.Serialization.JsonPropertyName("disposition")] public string? Disposition { get; set; }
+}

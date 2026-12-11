@@ -95,6 +95,14 @@ public interface IRefreshTokenService
     /// <summary>True while the session can still be used (checked for every bearer request).</summary>
     Task<bool> IsSessionActiveAsync(Guid familyId, CancellationToken ct = default);
 
+    /// <summary>
+    /// P0-Final (FC-07): authoritative session check that BYPASSES the short-lived
+    /// in-memory cache. Reserved for sensitive operations (bulk imports, data exports,
+    /// permission changes) where a cached "active" answer must never accept a session
+    /// that was just revoked. Costs one indexed DB query per call.
+    /// </summary>
+    Task<bool> IsSessionActiveUncachedAsync(Guid familyId, CancellationToken ct = default);
+
     /// <summary>Deletes expired and long-used token rows (retention).</summary>
     Task<int> PruneAsync(CancellationToken ct = default);
 }
@@ -423,14 +431,21 @@ public sealed class RefreshTokenService(
             return cached;
         }
 
+        var active = await CheckSessionInDatabaseAsync(familyId, ct);
+        cache.Set(CacheKey(familyId), active, _options.SessionCheckCacheDuration);
+        return active;
+    }
+
+    public Task<bool> IsSessionActiveUncachedAsync(Guid familyId, CancellationToken ct = default) =>
+        CheckSessionInDatabaseAsync(familyId, ct);
+
+    private async Task<bool> CheckSessionInDatabaseAsync(Guid familyId, CancellationToken ct)
+    {
         var now = timeProvider.GetUtcNow();
-        var active = await db.UserRefreshTokens.AsNoTracking().AnyAsync(t =>
+        return await db.UserRefreshTokens.AsNoTracking().AnyAsync(t =>
             t.FamilyId == familyId &&
             t.RevokedAt == null &&
             t.FamilyExpiresAt > now, ct);
-
-        cache.Set(CacheKey(familyId), active, _options.SessionCheckCacheDuration);
-        return active;
     }
 
     public async Task<int> PruneAsync(CancellationToken ct = default)

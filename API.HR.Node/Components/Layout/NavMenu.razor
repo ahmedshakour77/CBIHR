@@ -69,7 +69,7 @@
                     <p class="hr-rail-group-label" id="@($"{idPrefix}-prefs")">@Lang.T("nav.group.prefs", "التفضيلات")</p>
                     <button type="button"
                             class="hr-nav-item"
-                            onclick="window.hrOpenPreferences && window.hrOpenPreferences();">
+                            data-hr-open-prefs>
                         <Icon Name="adjustments-horizontal" Size="sm" />
                         <span class="hr-truncate">@Lang.T("nav.prefs", "إعدادات العرض والمظهر")</span>
                     </button>

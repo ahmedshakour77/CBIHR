@@ -11,7 +11,8 @@ public static class ExcelImportEndpoints
     {
         var group = endpoints.MapGroup("/api/import")
             .WithTags("ExcelImport")
-            .RequireAuthorization();
+            .RequireAuthorization()
+            .RequireFreshSession();
 
         group.MapPost("/employees/excel", async (
             IFormFile file,

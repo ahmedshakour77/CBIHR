@@ -369,6 +369,7 @@ public class WorkflowEngine(
                     message: $"تم اتخاذ إجراء ({actionLabel}) على معاملتك ({defName}) من قِبل {command.UserId}. {(string.IsNullOrWhiteSpace(command.Comment) ? "" : "السبب: " + command.Comment)}",
                     type: notifType,
                     linkUrl: "/workflows",
+                    dedupKey: $"wf-action:{instance.Id}:{fromStepCode}:{command.ActionCode}:{command.UserId}",
                     cancellationToken: cancellationToken);
             }
             catch { /* Notification failure should not roll back transaction */ }
@@ -534,6 +535,7 @@ public class WorkflowEngine(
                     message: $"تم توجيه معاملة ({defName}) رقم #{instance.Id} إليك للمراجعة والمصادقة.",
                     type: NotificationType.Workflow,
                     linkUrl: "/workflows",
+                    dedupKey: $"wf-task:{instance.Id}:{step.Id}:{assignment.AssignedUserId}",
                     cancellationToken: cancellationToken);
             }
             catch { /* non-fatal */ }

@@ -193,6 +193,9 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
         {
             notif.HasIndex(n => new { n.UserId, n.IsRead });
             notif.HasIndex(n => n.CreatedAt);
+            // P0-Final (FC-10): notification dedup — at most one stored notification per
+            // business-event key (null keys stay unrestricted).
+            notif.HasIndex(n => n.DedupKey).IsUnique().HasFilter("[DedupKey] IS NOT NULL");
         });
 
         builder.Entity<Employee>(employee =>

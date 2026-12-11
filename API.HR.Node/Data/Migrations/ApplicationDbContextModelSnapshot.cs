@@ -17,7 +17,7 @@ partial class ApplicationDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261211141135_P0_SessionStoreAndIntegrityConstraints";
+    public override string LastMigrationId => "20261211173643_P0Final_NotificationDedup";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -2341,6 +2341,10 @@ partial class ApplicationDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTimeOffset>("CreatedAt")
                     .HasColumnType("datetimeoffset");
 
+                b.Property<string>("DedupKey")
+                    .HasMaxLength(128)
+                    .HasColumnType("nvarchar(128)");
+
                 b.Property<bool>("IsRead")
                     .HasColumnType("bit");
 
@@ -2375,6 +2379,10 @@ partial class ApplicationDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("Id");
 
                 b.HasIndex("CreatedAt");
+
+                b.HasIndex("DedupKey")
+                    .IsUnique()
+                    .HasFilter("[DedupKey] IS NOT NULL");
 
                 b.HasIndex("UserId", "IsRead");
 

@@ -39,4 +39,13 @@ public sealed class UserNotification
     public DateTimeOffset? ReadAt { get; set; }
 
     public string? MetadataJson { get; set; }
+
+    /// <summary>
+    /// P0-Final (FC-10): optional transaction-scoped deduplication key. When set, a
+    /// filtered unique index guarantees the notification is stored exactly once —
+    /// concurrent or replayed submissions of the same business event return the
+    /// original row instead of notifying twice.
+    /// </summary>
+    [MaxLength(128)]
+    public string? DedupKey { get; set; }
 }

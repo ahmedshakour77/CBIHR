@@ -1,3 +1,5 @@
+using System.Data;
+using System.Globalization;
 using System.Security.Claims;
 using API.HR.Node.Contracts;
 using API.HR.Node.Data;
@@ -6,7 +8,6 @@ using API.HR.Node.Services.Import;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using System.Globalization;
 
 namespace API.HR.Node.Endpoints;
 
@@ -143,16 +144,8 @@ public static class LeaveEndpoints
                 ? req.DaysCount.Value
                 : (end.Value.DayNumber - start.Value.DayNumber) + 1;
 
-            // Duplicate-submission guard (P0-11): refuse an overlapping active leave.
-            var overlapExists = await db.EmployeeLeaves.AnyAsync(l =>
-                l.EmployeeId == employee.Id &&
-                l.Status != "مرفوضة" && l.Status != "ملغاة" &&
-                l.StartDate <= end.Value && l.EndDate >= start.Value, ct);
-            if (overlapExists)
-            {
-                return Results.Conflict(new { message = "لديك إجازة مسجلة تتداخل مع الفترة المطلوبة." });
-            }
-
+            // Duplicate-submission guard (P0-11 + FC-10): the overlap check and the insert
+            // are atomic — see CreateLeaveAtomicallyAsync.
             var leave = new EmployeeLeave
             {
                 EmployeeId = employee.Id,
@@ -165,18 +158,18 @@ public static class LeaveEndpoints
                 CreatedAtUtc = DateTimeOffset.UtcNow
             };
 
-            db.EmployeeLeaves.Add(leave);
-            await db.SaveChangesAsync(ct);
-
-            return Results.Created($"/api/leaves/{leave.Id}", new
-            {
-                message = "تم تقديم طلب الإجازة بنجاح وهو قيد المراجعة الإدارية.",
-                leaveId = leave.Id,
-                startDate = leave.StartDate,
-                endDate = leave.EndDate,
-                daysCount = leave.DaysCount,
-                status = leave.Status
-            });
+            return await CreateLeaveAtomicallyAsync(
+                db, leave, start.Value, end.Value, ct,
+                success: created => Results.Created($"/api/leaves/{created.Id}", new
+                {
+                    message = "تم تقديم طلب الإجازة بنجاح وهو قيد المراجعة الإدارية.",
+                    leaveId = created.Id,
+                    startDate = created.StartDate,
+                    endDate = created.EndDate,
+                    daysCount = created.DaysCount,
+                    status = created.Status
+                }),
+                conflictMessage: "لديك إجازة مسجلة تتداخل مع الفترة المطلوبة.");
         })
         .WithName("SubmitMyLeaveRequest")
         .WithSummary("تقديم طلب إجازة جديد مباشرة عبر تطبيق الهاتف");
@@ -455,17 +448,6 @@ public static class LeaveEndpoints
                 ? req.DaysCount.Value
                 : (end.Value.DayNumber - start.Value.DayNumber) + 1;
 
-            // Duplicate-submission guard: an overlapping, still-active leave for the same
-            // employee is refused (double taps, replays).
-            var overlapExists = await db.EmployeeLeaves.AnyAsync(l =>
-                l.EmployeeId == employee.Id &&
-                l.Status != "مرفوضة" && l.Status != "ملغاة" &&
-                l.StartDate <= end.Value && l.EndDate >= start.Value, ct);
-            if (overlapExists)
-            {
-                return Results.Conflict(new { message = "توجد إجازة مسجلة لهذا الموظف تتداخل مع الفترة المطلوبة." });
-            }
-
             int? typeId = req.LeaveTypeId;
             if (!typeId.HasValue && !string.IsNullOrWhiteSpace(req.LeaveTypeName))
             {
@@ -490,6 +472,8 @@ public static class LeaveEndpoints
                 orderDate = od;
             }
 
+            // Duplicate-submission guard (P0-11 + FC-10): the overlap check and the insert
+            // are atomic — see CreateLeaveAtomicallyAsync.
             var leave = new EmployeeLeave
             {
                 EmployeeId = employee.Id,
@@ -506,10 +490,10 @@ public static class LeaveEndpoints
                 CreatedAtUtc = DateTimeOffset.UtcNow
             };
 
-            db.EmployeeLeaves.Add(leave);
-            await db.SaveChangesAsync(ct);
-
-            return Results.Created($"/api/leaves/{leave.Id}", new { message = "تم تسجيل الإجازة بنجاح.", id = leave.Id });
+            return await CreateLeaveAtomicallyAsync(
+                db, leave, start.Value, end.Value, ct,
+                success: created => Results.Created($"/api/leaves/{created.Id}", new { message = "تم تسجيل الإجازة بنجاح.", id = created.Id }),
+                conflictMessage: "توجد إجازة مسجلة لهذا الموظف تتداخل مع الفترة المطلوبة.");
         })
         .WithName("CreateLeave")
         .WithSummary("تسجيل إجازة جديدة لموظف");
@@ -1011,6 +995,68 @@ public static class LeaveEndpoints
         db.LeaveTypes.Add(type);
         types[value] = type;
         return type;
+    }
+
+    /// <summary>
+    /// P0-Final (FC-10): create a leave ATOMICALLY. The overlap check runs inside a
+    /// SERIALIZABLE transaction and is repeated there, so two concurrent submissions for
+    /// the same employee cannot both pass the pre-check and both insert (race condition /
+    /// double processing). SERIALIZABLE takes key-range locks on SQL Server; the
+    /// in-transaction re-check plus the fail-closed conflict on any residual
+    /// DbUpdateException guarantee at most one overlapping active leave is recorded.
+    /// </summary>
+    private static async Task<IResult> CreateLeaveAtomicallyAsync(
+        ApplicationDbContext db,
+        EmployeeLeave leave,
+        DateOnly start,
+        DateOnly end,
+        CancellationToken ct,
+        Func<EmployeeLeave, IResult> success,
+        string conflictMessage)
+    {
+        try
+        {
+            await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+            var overlapExists = await db.EmployeeLeaves.AnyAsync(l =>
+                l.EmployeeId == leave.EmployeeId &&
+                l.Status != "مرفوضة" && l.Status != "ملغاة" &&
+                l.StartDate <= end && l.EndDate >= start, ct);
+            if (overlapExists)
+            {
+                await tx.RollbackAsync(ct);
+                return Results.Conflict(new { message = conflictMessage });
+            }
+
+            db.EmployeeLeaves.Add(leave);
+            await db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+            return success(leave);
+        }
+        catch (DbUpdateException)
+        {
+            // Constraint violation (a racing overlapping row won) — fail closed as conflict.
+            return Results.Conflict(new { message = conflictMessage });
+        }
+        catch (Exception ex) when (ContainsDeadlockOrLockTimeout(ex))
+        {
+            // Deadlock / lock timeout / statement timeout under SERIALIZABLE (EF may wrap
+            // the SqlException in an InvalidOperationException): nothing was committed.
+            // The racing transaction either succeeded (Conflict) or also aborted; the
+            // client retries and the in-transaction check decides.
+            return Results.Conflict(new { message = conflictMessage });
+        }
+    }
+
+    private static bool ContainsDeadlockOrLockTimeout(Exception exception)
+    {
+        for (var current = exception; current is not null; current = current.InnerException)
+        {
+            if (current is Microsoft.Data.SqlClient.SqlException sql && sql.Number is 1205 or -2 or 1222)
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static bool TryParseDate(string? rawValue, out DateOnly? value)

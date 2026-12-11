@@ -39,6 +39,7 @@ public static class EmployeeCivilDataEndpoints
                 "قالب_استكمال_بيانات_البطاقة_الموحدة.xlsx");
         })
         .RequireAuthorization(AuthorizationPolicies.AdminOnly)
+        .RequireFreshSession()
         .WithName("DownloadCivilDataTemplate")
         .WithSummary("تحميل نموذج إكسل استكمال بيانات البطاقة الموحدة للموظفين");
 
@@ -57,6 +58,7 @@ public static class EmployeeCivilDataEndpoints
             return Results.Ok(response);
         })
         .RequireAuthorization(AuthorizationPolicies.AdminOnly)
+        .RequireFreshSession()
         .WithName("ImportCivilDataJson")
         .WithSummary("تحديث واستكمال بيانات البطاقة الموحدة للموظفين عبر JSON");
 
@@ -103,6 +105,7 @@ public static class EmployeeCivilDataEndpoints
         })
         .DisableAntiforgery()
         .RequireAuthorization(AuthorizationPolicies.AdminOnly)
+        .RequireFreshSession()
         .WithName("ImportCivilDataExcel")
         .WithSummary("استكمال وتحديث بيانات البطاقة الموحدة عبر رفع ملف Excel (.xlsx)");
 
@@ -131,22 +134,33 @@ public static class EmployeeCivilDataEndpoints
         ApplicationDbContext db,
         CancellationToken cancellationToken)
     {
-        if (!IsStaff(principal))
+        var currentEmpId = await GetCurrentEmployeeIdAsync(principal, userManager);
+        var isOwnRecord = !string.IsNullOrWhiteSpace(currentEmpId) &&
+                          string.Equals(employeeNumber, currentEmpId, StringComparison.OrdinalIgnoreCase);
+
+        // P0-Final (FC-02): centralized permission authority instead of a role list.
+        // (The population is identical to the old IsStaff set: all four staff roles hold
+        // Employees.View; ordinary employees only ever reach their own record below.)
+        if (!isOwnRecord && !PermissionResolver.HasPermission(principal, Permissions.EmployeesView))
         {
-            var currentEmpId = await GetCurrentEmployeeIdAsync(principal, userManager);
-            if (!string.Equals(employeeNumber, currentEmpId, StringComparison.OrdinalIgnoreCase))
-            {
-                return Results.Json(new { message = "غير مصرح لك باستعراض البيانات المدنية لهذا الموظف." }, statusCode: StatusCodes.Status403Forbidden);
-            }
+            return Results.Json(new { message = "غير مصرح لك باستعراض البيانات المدنية لهذا الموظف." }, statusCode: StatusCodes.Status403Forbidden);
         }
 
-        return await FetchCivilDataAsync(employeeNumber, db, cancellationToken);
+        // P0-Final (FC-03): field-level control. The national ID is Restricted-class
+        // identity data; a caller reading ANOTHER employee's civil data receives it
+        // masked unless they hold the dedicated NationalCards.View permission. The
+        // caller's OWN record is never masked (mobile self-service contract unchanged).
+        var maskNationalId = !isOwnRecord &&
+                             !PermissionResolver.HasPermission(principal, Permissions.NationalCardsView);
+
+        return await FetchCivilDataAsync(employeeNumber, db, cancellationToken, maskNationalId);
     }
 
     private static async Task<IResult> FetchCivilDataAsync(
         string employeeNumber,
         ApplicationDbContext db,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool maskNationalId = false)
     {
         var emp = await db.Employees.AsNoTracking()
             .Include(e => e.Formation)
@@ -170,7 +184,9 @@ public static class EmployeeCivilDataEndpoints
             name = emp.Name,
             formation = emp.Formation?.Name,
             jobTitle = emp.JobTitle?.Name,
-            nationalId = emp.NationalId,
+            nationalId = maskNationalId
+                ? API.HR.Node.Services.Security.SensitiveDataMasking.MaskNationalId(emp.NationalId)
+                : emp.NationalId,
             unifiedEmployeeNumber = emp.UnifiedEmployeeNumber,
             motherName = emp.MotherName,
             firstName = emp.FirstName,
@@ -206,14 +222,6 @@ public static class EmployeeCivilDataEndpoints
 
         var user = await userManager.GetUserAsync(principal);
         return user?.EmployeeID;
-    }
-
-    private static bool IsStaff(ClaimsPrincipal principal)
-    {
-        return principal.IsInRole("Admin") ||
-               principal.IsInRole("HRManager") ||
-               principal.IsInRole("Supervisor") ||
-               principal.IsInRole("FormationManager");
     }
 
     public static async Task<(bool Success, EmployeeCivilDataImportResponse? Response, IReadOnlyList<EmployeeImportError>? Errors, string? ErrorMessage)> ExecuteImportAsync(
