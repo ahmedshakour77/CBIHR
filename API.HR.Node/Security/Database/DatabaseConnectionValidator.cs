@@ -195,6 +195,17 @@ public static class DatabaseConnectionValidator
         }
     }
 
+    /// <summary>
+    /// Creates a closed <see cref="SqlConnection"/> only after validating the connection string
+    /// against the trusted database policy, preventing raw ADO.NET bypasses.
+    /// </summary>
+    public static SqlConnection CreateValidatedConnection(
+        string connectionString, DatabaseSecurityOptions policy, string environmentName)
+    {
+        ValidateOrThrow(connectionString, policy, environmentName);
+        return new SqlConnection(connectionString);
+    }
+
     public static bool IsProduction(string environmentName) =>
         string.Equals(environmentName, ProductionEnvironment, StringComparison.OrdinalIgnoreCase);
 

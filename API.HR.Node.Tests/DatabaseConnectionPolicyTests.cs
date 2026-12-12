@@ -409,6 +409,116 @@ public sealed class DatabaseConnectionPolicyTests
         corrected.IsAllowed.Should().BeTrue();
     }
 
+    // ---- Task 3/4: TrustedDatabasePolicyProvider defense-in-depth ----
+
+    [Fact]
+    public void Simultaneous_override_of_connection_string_and_allowlist_is_rejected_by_trusted_policy()
+    {
+        var tempRoot = Directory.CreateTempSubdirectory("hr_trusted_policy_");
+        try
+        {
+            var policyDir = Path.Combine(tempRoot.FullName, "App_Data", "Security");
+            Directory.CreateDirectory(policyDir);
+            var policyPath = Path.Combine(policyDir, TrustedDatabasePolicyProvider.PolicyFileName);
+            File.WriteAllText(policyPath, """
+                {
+                  "EnforceAllowlist": true,
+                  "AllowedServer": "sql01.internal",
+                  "AllowedDatabase": "HR_Approved"
+                }
+                """);
+
+            // Attacker modifies ConnectionStrings:liveDB AND DatabaseSecurity:AllowedServer/AllowedDatabase simultaneously
+            var config = new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["ConnectionStrings:liveDB"] = "Server=rogue.internal;Database=RogueDB;Trusted_Connection=True;Encrypt=True",
+                    ["DatabaseSecurity:EnforceAllowlist"] = "true",
+                    ["DatabaseSecurity:AllowedServer"] = "rogue.internal",
+                    ["DatabaseSecurity:AllowedDatabase"] = "RogueDB"
+                })
+                .Build();
+
+            var act = () => TrustedDatabasePolicyProvider.ResolveAndValidate(config, tempRoot.FullName, "Production", policyPath);
+            act.Should().Throw<DatabaseConnectionPolicyException>()
+                .WithMessage("*Conflicting AllowedServer*");
+        }
+        finally
+        {
+            tempRoot.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Missing_trusted_policy_file_in_production_is_rejected()
+    {
+        var tempRoot = Directory.CreateTempSubdirectory("hr_missing_policy_");
+        try
+        {
+            var config = new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["DatabaseSecurity:EnforceAllowlist"] = "true",
+                    ["DatabaseSecurity:AllowedServer"] = "sql01.internal",
+                    ["DatabaseSecurity:AllowedDatabase"] = "HR_Approved"
+                })
+                .Build();
+
+            var act = () => TrustedDatabasePolicyProvider.ResolveAndValidate(config, tempRoot.FullName, "Production");
+            act.Should().Throw<DatabaseConnectionPolicyException>()
+                .WithMessage("*missing*");
+        }
+        finally
+        {
+            tempRoot.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Command_line_and_user_secrets_override_of_trusted_policy_is_rejected()
+    {
+        var tempRoot = Directory.CreateTempSubdirectory("hr_cli_override_");
+        try
+        {
+            var policyDir = Path.Combine(tempRoot.FullName, "App_Data", "Security");
+            Directory.CreateDirectory(policyDir);
+            var policyPath = Path.Combine(policyDir, TrustedDatabasePolicyProvider.PolicyFileName);
+            File.WriteAllText(policyPath, """
+                {
+                  "EnforceAllowlist": true,
+                  "AllowedServer": "sql01.internal",
+                  "AllowedDatabase": "HR_Approved"
+                }
+                """);
+
+            var config = new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["DatabaseSecurity:EnforceAllowlist"] = "false"
+                })
+                .AddCommandLine(["--DatabaseSecurity:AllowedServer=attacker.internal"])
+                .Build();
+
+            var act = () => TrustedDatabasePolicyProvider.ResolveAndValidate(config, tempRoot.FullName, "Production", policyPath);
+            act.Should().Throw<DatabaseConnectionPolicyException>();
+        }
+        finally
+        {
+            tempRoot.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void CreateValidatedConnection_blocks_unauthorized_raw_adonet_connection()
+    {
+        var act = () => DatabaseConnectionValidator.CreateValidatedConnection(
+            "Server=evil.internal;Database=HR_Approved;Trusted_Connection=True",
+            DevPolicy,
+            "Development");
+
+        act.Should().Throw<DatabaseConnectionPolicyException>();
+    }
+
     private static ConnectionEventData CreateEventData(SqlConnection connection) =>
         new(null!, null!, connection, null, Guid.NewGuid(), false, DateTimeOffset.UtcNow);
 }

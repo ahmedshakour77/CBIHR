@@ -109,6 +109,10 @@ jobs:
       working-directory: API.HR.Node
       env:
         ASPNETCORE_ENVIRONMENT: Development
+        ConnectionStrings__liveDB: "Server=(localdb)\\MSSQLLocalDB;Database=API_HR_Node_CI_Migrations;Trusted_Connection=True;TrustServerCertificate=True"
+        DatabaseSecurity__EnforceAllowlist: "true"
+        DatabaseSecurity__AllowedServer: "(localdb)\\MSSQLLocalDB"
+        DatabaseSecurity__AllowedDatabase: "API_HR_Node_CI_Migrations"
       run: dotnet ef migrations has-pending-model-changes --configuration Release --no-build
 
     - name: Migration gate - apply, roll back P0 migrations, re-apply (LocalDB)
@@ -130,6 +134,10 @@ jobs:
       working-directory: API.HR.Node
       env:
         ASPNETCORE_ENVIRONMENT: Development
+        ConnectionStrings__liveDB: "Server=(localdb)\\MSSQLLocalDB;Database=API_HR_Node_CI_Migrations;Trusted_Connection=True;TrustServerCertificate=True"
+        DatabaseSecurity__EnforceAllowlist: "true"
+        DatabaseSecurity__AllowedServer: "(localdb)\\MSSQLLocalDB"
+        DatabaseSecurity__AllowedDatabase: "API_HR_Node_CI_Migrations"
       run: dotnet ef migrations script --idempotent --configuration Release --no-build --output ../artifacts/migrations/migrate-idempotent.sql
 
     - name: Integration tests (LocalDB, connection guard enforced) and Defender tests

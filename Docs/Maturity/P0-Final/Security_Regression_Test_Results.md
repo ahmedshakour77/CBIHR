@@ -7,8 +7,10 @@ Date: 2026-12-13.
 | Check | Command | Result |
 |---|---|---|
 | Release Build | `dotnet build API.HR.Node.slnx --configuration Release` | **Passed** (0 Errors, 3 Warnings in test project) |
-| Full Test Suite (Unit + Integration + Security Regression) | `dotnet test API.HR.Node.Tests/API.HR.Node.Tests.csproj --no-build --configuration Release --verbosity minimal` | **Passed: 466 / 466** (Failed: 0, Skipped: 0, Duration: 12 s) |
+| Full Test Suite (Unit + Integration + Security Regression) | `dotnet test API.HR.Node.Tests/API.HR.Node.Tests.csproj --no-build --configuration Release --verbosity minimal` | **Passed: 470 / 470** (Failed: 0, Skipped: 0, Duration: 12 s) |
+| CI Unit & Security Filter | `dotnet test API.HR.Node.Tests/API.HR.Node.Tests.csproj --no-build --configuration Release --filter "Category!=Integration&FullyQualifiedName!~Defender_FindEngine_DiscoversEngineOnWindows" --verbosity minimal` | **Passed: 443 / 443** (Failed: 0, Skipped: 0, Duration: 2 s) |
 | CI Integration & Windows Security Filter | `dotnet test API.HR.Node.Tests/API.HR.Node.Tests.csproj --no-build --configuration Release --filter "Category=Integration\|FullyQualifiedName~LocalDbOnlyConnectionGuardTests\|FullyQualifiedName~Defender_FindEngine_DiscoversEngineOnWindows" --verbosity minimal` | **Passed: 31 / 31** (Failed: 0, Skipped: 0, Duration: 11 s) |
+| EF Core Migration Validation & Script | `dotnet ef migrations has-pending-model-changes` & `dotnet ef migrations script --idempotent` (isolated LocalDB env) | **Passed** (`No changes have been made to the model since the last migration.`) |
 | NuGet Vulnerability Scan (direct + transitive) | `dotnet list API.HR.Node.slnx package --vulnerable --include-transitive --format json` + `python eng/check-vulnerabilities.py` | **Passed** (`Blocking vulnerabilities: 0`) |
 
 ## 2. Database Isolation Test Coverage (`DatabaseConnectionPolicyTests`)

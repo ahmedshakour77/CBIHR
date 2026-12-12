@@ -670,10 +670,26 @@ if (string.IsNullOrWhiteSpace(connectionString))
 }
 
 // P0-Final (FC-01): centralized, fail-closed database connection policy.
-// The one resolved connection string must pass the policy BEFORE any DbContext exists.
-// There is deliberately no fallback connection string: on violation the app refuses to start.
+// The trusted policy is loaded independently from mutable app configuration so simultaneous
+// modification of ConnectionStrings and allowlist entries cannot authorize an unintended target.
+var databaseSecurity = TrustedDatabasePolicyProvider.ResolveAndValidate(
+    builder.Configuration,
+    builder.Environment.ContentRootPath,
+    builder.Environment.EnvironmentName);
+
 builder.Services.AddOptions<DatabaseSecurityOptions>()
-    .Bind(builder.Configuration.GetSection(DatabaseSecurityOptions.SectionName))
+    .Configure(opts =>
+    {
+        opts.EnforceAllowlist = databaseSecurity.EnforceAllowlist;
+        opts.AllowExternalServers = databaseSecurity.AllowExternalServers;
+        opts.AllowedServer = databaseSecurity.AllowedServer;
+        opts.AllowedDatabase = databaseSecurity.AllowedDatabase;
+        opts.AllowTestAccessToProduction = databaseSecurity.AllowTestAccessToProduction;
+        opts.AllowAutomaticMigrations = databaseSecurity.AllowAutomaticMigrations;
+        opts.AllowAutomaticDatabaseCreation = databaseSecurity.AllowAutomaticDatabaseCreation;
+        opts.AllowUnvalidatedCertificates = databaseSecurity.AllowUnvalidatedCertificates;
+        opts.ConnectionTimeoutSeconds = databaseSecurity.ConnectionTimeoutSeconds;
+    })
     .Validate(options =>
     {
         if (!DatabaseSecurityOptions.Validate(options))
@@ -689,8 +705,6 @@ builder.Services.AddOptions<DatabaseSecurityOptions>()
     }, "DatabaseSecurity policy is invalid or attempts to weaken Production/allowlist guarantees.")
     .ValidateOnStart();
 
-var databaseSecurity = builder.Configuration.GetSection(DatabaseSecurityOptions.SectionName)
-    .Get<DatabaseSecurityOptions>() ?? new DatabaseSecurityOptions();
 DatabaseConnectionValidator.ValidateOrThrow(connectionString, databaseSecurity, builder.Environment.EnvironmentName);
 
 builder.Services.AddSingleton(_ =>
