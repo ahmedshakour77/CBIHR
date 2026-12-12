@@ -60,11 +60,17 @@ public static class DatabaseConnectionValidator
                 $"Authentication mode '{builder.Authentication}' is not permitted; only integrated authentication is allowed.");
         }
 
-        // File-attached databases and in-proc connections can redirect storage anywhere.
+        // File-attached databases, user instances, and in-proc connections can redirect storage anywhere.
         if (!string.IsNullOrWhiteSpace(builder.AttachDBFilename))
         {
             return DatabaseConnectionValidationResult.Rejected(
                 "AttachDBFilename is not permitted; the database must be a named catalog on the approved server.");
+        }
+
+        if (builder.UserInstance)
+        {
+            return DatabaseConnectionValidationResult.Rejected(
+                "User Instance=True is not permitted; the database must be a named catalog on the approved server.");
         }
 
         // A non-default network library or an in-proc (context) connection changes how or
@@ -77,57 +83,57 @@ public static class DatabaseConnectionValidator
                 "Network Library / Context Connection keywords are not permitted; only the default TCP client is allowed.");
         }
 
-        var isTestingLike = IsTestingLikeEnvironment(environmentName);
+        if (policy.AllowExternalServers)
+        {
+            return DatabaseConnectionValidationResult.Rejected(
+                "AllowExternalServers is permanently prohibited; only the single allow-listed server is permitted.");
+        }
 
-        // Testing/Staging MUST declare their approved database explicitly. This is the
-        // control that prevents a test host from drifting to whatever connection string
-        // happens to be lying around (the IR-01 incident class).
-        if (isTestingLike && !policy.EnforceAllowlist)
+        if (policy.AllowTestAccessToProduction)
+        {
+            return DatabaseConnectionValidationResult.Rejected(
+                "AllowTestAccessToProduction is permanently prohibited; test environments must remain isolated.");
+        }
+
+        // Mandatory allowlist in EVERY environment (Production, Development, Testing, Staging).
+        if (!policy.EnforceAllowlist)
         {
             return DatabaseConnectionValidationResult.Rejected(
                 $"{environmentName} must declare its approved database via DatabaseSecurity:EnforceAllowlist=true " +
-                "with AllowedServer/AllowedDatabase. Unrestricted test connections are not permitted.");
+                "with AllowedServer/AllowedDatabase. Unrestricted database connections are not permitted in any environment.");
         }
 
-        if (policy.EnforceAllowlist)
-        {
-            if (string.IsNullOrWhiteSpace(policy.AllowedServer) || string.IsNullOrWhiteSpace(policy.AllowedDatabase))
-            {
-                return DatabaseConnectionValidationResult.Rejected(
-                    "EnforceAllowlist is enabled but AllowedServer/AllowedDatabase is empty. The policy is fail-closed " +
-                    "and never guesses server or database names.");
-            }
-
-            if (!ServerEquals(builder.DataSource, policy.AllowedServer))
-            {
-                return DatabaseConnectionValidationResult.Rejected(
-                    $"Server '{builder.DataSource}' is not the approved server '{policy.AllowedServer}'.");
-            }
-
-            var isAllowedMasterCreation =
-                string.Equals(builder.InitialCatalog, "master", StringComparison.OrdinalIgnoreCase) &&
-                policy.AllowAutomaticDatabaseCreation &&
-                !IsProduction(environmentName);
-
-            if (!isAllowedMasterCreation &&
-                !string.Equals(builder.InitialCatalog, policy.AllowedDatabase, StringComparison.OrdinalIgnoreCase))
-            {
-                return DatabaseConnectionValidationResult.Rejected(
-                    $"Database '{builder.InitialCatalog}' is not the approved database '{policy.AllowedDatabase}'.");
-            }
-
-            // A failover partner is a second, unapproved network endpoint.
-            if (!string.IsNullOrWhiteSpace(builder.FailoverPartner) &&
-                !ServerEquals(builder.FailoverPartner, policy.AllowedServer))
-            {
-                return DatabaseConnectionValidationResult.Rejected(
-                    $"Failover partner '{builder.FailoverPartner}' is not an approved server.");
-            }
-        }
-        else if (!string.IsNullOrWhiteSpace(builder.FailoverPartner))
+        if (string.IsNullOrWhiteSpace(policy.AllowedServer) || string.IsNullOrWhiteSpace(policy.AllowedDatabase))
         {
             return DatabaseConnectionValidationResult.Rejected(
-                "FailoverPartner is only permitted when it equals the allow-listed server.");
+                "EnforceAllowlist is enabled but AllowedServer/AllowedDatabase is empty. The policy is fail-closed " +
+                "and never guesses server or database names.");
+        }
+
+        if (!ServerEquals(builder.DataSource, policy.AllowedServer))
+        {
+            return DatabaseConnectionValidationResult.Rejected(
+                $"Server '{builder.DataSource}' is not the approved server '{policy.AllowedServer}'.");
+        }
+
+        var isAllowedMasterCreation =
+            string.Equals(builder.InitialCatalog, "master", StringComparison.OrdinalIgnoreCase) &&
+            policy.AllowAutomaticDatabaseCreation &&
+            !IsProduction(environmentName);
+
+        if (!isAllowedMasterCreation &&
+            !string.Equals(builder.InitialCatalog, policy.AllowedDatabase, StringComparison.OrdinalIgnoreCase))
+        {
+            return DatabaseConnectionValidationResult.Rejected(
+                $"Database '{builder.InitialCatalog}' is not the approved database '{policy.AllowedDatabase}'.");
+        }
+
+        // A failover partner is a second, unapproved network endpoint.
+        if (!string.IsNullOrWhiteSpace(builder.FailoverPartner) &&
+            !ServerEquals(builder.FailoverPartner, policy.AllowedServer))
+        {
+            return DatabaseConnectionValidationResult.Rejected(
+                $"Failover partner '{builder.FailoverPartner}' is not an approved server.");
         }
 
         // System catalogs may only be touched by an approved database-creation flow
@@ -139,18 +145,29 @@ public static class DatabaseConnectionValidator
                 $"Connections to the system catalog '{builder.InitialCatalog}' are not permitted in {environmentName}.");
         }
 
-        // FC-04: Production always encrypts and validates the SQL Server certificate.
-        // There is no silent downgrade: if the certificate cannot be validated the
-        // connection is refused, not retried unencrypted.
+        // FC-04: Production always encrypts and validates the SQL Server certificate, and
+        // forbids automatic migrations, automatic database creation, or certificate overrides.
         if (IsProduction(environmentName))
         {
+            if (policy.AllowAutomaticMigrations || policy.AllowAutomaticDatabaseCreation)
+            {
+                return DatabaseConnectionValidationResult.Rejected(
+                    "AllowAutomaticMigrations and AllowAutomaticDatabaseCreation are prohibited in Production.");
+            }
+
+            if (policy.AllowUnvalidatedCertificates)
+            {
+                return DatabaseConnectionValidationResult.Rejected(
+                    "AllowUnvalidatedCertificates is prohibited in Production; provision a trusted SQL Server certificate.");
+            }
+
             if (!builder.Encrypt)
             {
                 return DatabaseConnectionValidationResult.Rejected(
                     "Production requires Encrypt=true for SQL Server connections.");
             }
 
-            if (builder.TrustServerCertificate && !policy.AllowUnvalidatedCertificates)
+            if (builder.TrustServerCertificate)
             {
                 return DatabaseConnectionValidationResult.Rejected(
                     "Production requires SQL Server certificate validation (TrustServerCertificate=false). " +

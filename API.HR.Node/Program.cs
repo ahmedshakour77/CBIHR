@@ -663,16 +663,30 @@ foreach (var permissionCode in FeaturePermissionCatalog.AllPermissionCodes)
     });
 }
 
-var connectionString = builder.Configuration.GetConnectionString("liveDB")
-    ?? builder.Configuration.GetConnectionString("DefaultConnection")
-    ?? throw new InvalidOperationException("Connection string 'liveDB' or 'DefaultConnection' not found.");
+var connectionString = builder.Configuration.GetConnectionString("liveDB");
+if (string.IsNullOrWhiteSpace(connectionString))
+{
+    throw new InvalidOperationException("Connection string 'liveDB' is required (automatic fallback to DefaultConnection is prohibited).");
+}
 
 // P0-Final (FC-01): centralized, fail-closed database connection policy.
 // The one resolved connection string must pass the policy BEFORE any DbContext exists.
 // There is deliberately no fallback connection string: on violation the app refuses to start.
 builder.Services.AddOptions<DatabaseSecurityOptions>()
     .Bind(builder.Configuration.GetSection(DatabaseSecurityOptions.SectionName))
-    .Validate(DatabaseSecurityOptions.Validate, "DatabaseSecurity is inconsistent (enforced allowlist with an empty server/database, or a negative timeout).")
+    .Validate(options =>
+    {
+        if (!DatabaseSecurityOptions.Validate(options))
+        {
+            return false;
+        }
+        if (builder.Environment.IsProduction() &&
+            (options.AllowAutomaticMigrations || options.AllowAutomaticDatabaseCreation || options.AllowUnvalidatedCertificates))
+        {
+            return false;
+        }
+        return true;
+    }, "DatabaseSecurity policy is invalid or attempts to weaken Production/allowlist guarantees.")
     .ValidateOnStart();
 
 var databaseSecurity = builder.Configuration.GetSection(DatabaseSecurityOptions.SectionName)

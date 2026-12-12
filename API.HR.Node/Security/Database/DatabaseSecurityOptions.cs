@@ -19,8 +19,8 @@ public sealed class DatabaseSecurityOptions
 {
     public const string SectionName = "DatabaseSecurity";
 
-    /// <summary>Master switch: only the allow-listed server/database may be used.</summary>
-    public bool EnforceAllowlist { get; set; }
+    /// <summary>Master switch: only the allow-listed server/database may be used. Mandatory in all environments.</summary>
+    public bool EnforceAllowlist { get; set; } = true;
 
     /// <summary>Reserved for future multi-server deployments; currently always false (fail closed).</summary>
     public bool AllowExternalServers { get; set; }
@@ -52,13 +52,22 @@ public sealed class DatabaseSecurityOptions
 
     public static bool Validate(DatabaseSecurityOptions options)
     {
-        if (options.EnforceAllowlist &&
-            (string.IsNullOrWhiteSpace(options.AllowedServer) || string.IsNullOrWhiteSpace(options.AllowedDatabase)))
+        if (!options.EnforceAllowlist)
         {
             return false;
         }
 
-        if (options.ConnectionTimeoutSeconds < 0)
+        if (string.IsNullOrWhiteSpace(options.AllowedServer) || string.IsNullOrWhiteSpace(options.AllowedDatabase))
+        {
+            return false;
+        }
+
+        if (options.AllowExternalServers || options.AllowTestAccessToProduction)
+        {
+            return false;
+        }
+
+        if (options.ConnectionTimeoutSeconds <= 0)
         {
             return false;
         }

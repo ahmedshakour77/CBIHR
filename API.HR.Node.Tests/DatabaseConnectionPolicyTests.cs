@@ -2,6 +2,7 @@ using API.HR.Node.Security.Database;
 using FluentAssertions;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.Configuration;
 using Xunit;
 
 namespace API.HR.Node.Tests;
@@ -180,7 +181,13 @@ public sealed class DatabaseConnectionPolicyTests
     [Fact]
     public void Excessive_connect_timeout_is_rejected()
     {
-        var policy = new DatabaseSecurityOptions { ConnectionTimeoutSeconds = 30 };
+        var policy = new DatabaseSecurityOptions
+        {
+            EnforceAllowlist = true,
+            AllowedServer = "sql01.internal",
+            AllowedDatabase = "HR_Approved",
+            ConnectionTimeoutSeconds = 30
+        };
 
         var result = DatabaseConnectionValidator.Validate(
             "Server=sql01.internal;Database=HR_Approved;Trusted_Connection=True;Connect Timeout=120", policy, "Development");
@@ -188,16 +195,21 @@ public sealed class DatabaseConnectionPolicyTests
         result.IsAllowed.Should().BeFalse();
     }
 
-    [Fact]
-    public void System_catalog_check_fires_when_allowlist_not_enforced()
+    [Theory]
+    [InlineData("Production")]
+    [InlineData("Development")]
+    [InlineData("Testing")]
+    [InlineData("Staging")]
+    public void Disabled_allowlist_is_rejected_in_every_environment(string environment)
     {
         var openPolicy = new DatabaseSecurityOptions { EnforceAllowlist = false };
-        var encrypted = "Server=sql01.internal;Database=master;Trusted_Connection=True;Encrypt=True;TrustServerCertificate=False";
+        var encrypted = "Server=sql01.internal;Database=HR_Approved;Trusted_Connection=True;Encrypt=True;TrustServerCertificate=False";
 
-        var result = DatabaseConnectionValidator.Validate(encrypted, openPolicy, "Production");
+        var result = DatabaseConnectionValidator.Validate(encrypted, openPolicy, environment);
 
         result.IsAllowed.Should().BeFalse();
-        result.RejectionReason.Should().Contain("system catalog");
+        result.RejectionReason.Should().Contain("EnforceAllowlist=true");
+        DatabaseSecurityOptions.Validate(openPolicy).Should().BeFalse();
     }
 
     [Fact]
@@ -242,19 +254,104 @@ public sealed class DatabaseConnectionPolicyTests
     }
 
     [Fact]
-    public void Production_certificate_override_requires_explicit_institutional_decision()
+    public void Production_rejects_unvalidated_certificate_override_flag()
     {
-        var overridePolicy = new DatabaseSecurityOptions { AllowUnvalidatedCertificates = true };
+        var overridePolicy = new DatabaseSecurityOptions
+        {
+            EnforceAllowlist = true,
+            AllowedServer = "sql01.internal",
+            AllowedDatabase = "HR_Approved",
+            AllowUnvalidatedCertificates = true
+        };
 
-        var stillEncrypted = DatabaseConnectionValidator.Validate(
-            "Server=sql01.internal;Database=HR_Approved;Trusted_Connection=True;Encrypt=True;TrustServerCertificate=True",
+        var result = DatabaseConnectionValidator.Validate(
+            "Server=sql01.internal;Database=HR_Approved;Trusted_Connection=True;Encrypt=True;TrustServerCertificate=False",
             overridePolicy, "Production");
-        stillEncrypted.IsAllowed.Should().BeTrue("the reviewed override permits TSC only when explicitly enabled");
+        result.IsAllowed.Should().BeFalse("AllowUnvalidatedCertificates is prohibited in Production");
+        result.RejectionReason.Should().Contain("AllowUnvalidatedCertificates");
+    }
 
-        var unencrypted = DatabaseConnectionValidator.Validate(
-            "Server=sql01.internal;Database=HR_Approved;Trusted_Connection=True;Encrypt=False;TrustServerCertificate=True",
-            overridePolicy, "Production");
-        unencrypted.IsAllowed.Should().BeFalse("there is no override for disabling encryption itself");
+    [Fact]
+    public void Production_rejects_automatic_migration_and_creation_flags()
+    {
+        var migratePolicy = new DatabaseSecurityOptions
+        {
+            EnforceAllowlist = true,
+            AllowedServer = "sql01.internal",
+            AllowedDatabase = "HR_Approved",
+            AllowAutomaticMigrations = true
+        };
+        DatabaseConnectionValidator.Validate(ApprovedConnection, migratePolicy, "Production").IsAllowed.Should().BeFalse();
+
+        var createPolicy = new DatabaseSecurityOptions
+        {
+            EnforceAllowlist = true,
+            AllowedServer = "sql01.internal",
+            AllowedDatabase = "HR_Approved",
+            AllowAutomaticDatabaseCreation = true
+        };
+        DatabaseConnectionValidator.Validate(ApprovedConnection, createPolicy, "Production").IsAllowed.Should().BeFalse();
+    }
+
+    [Fact]
+    public void External_servers_and_test_to_production_flags_are_permanently_prohibited()
+    {
+        var extPolicy = new DatabaseSecurityOptions
+        {
+            EnforceAllowlist = true,
+            AllowedServer = "sql01.internal",
+            AllowedDatabase = "HR_Approved",
+            AllowExternalServers = true
+        };
+        DatabaseSecurityOptions.Validate(extPolicy).Should().BeFalse();
+        DatabaseConnectionValidator.Validate(ApprovedConnection, extPolicy, "Development").IsAllowed.Should().BeFalse();
+
+        var prodFromTestPolicy = new DatabaseSecurityOptions
+        {
+            EnforceAllowlist = true,
+            AllowedServer = "sql01.internal",
+            AllowedDatabase = "HR_Approved",
+            AllowTestAccessToProduction = true
+        };
+        DatabaseSecurityOptions.Validate(prodFromTestPolicy).Should().BeFalse();
+        DatabaseConnectionValidator.Validate(ApprovedConnection, prodFromTestPolicy, "Testing").IsAllowed.Should().BeFalse();
+    }
+
+    [Fact]
+    public void UserInstance_and_network_redirection_keywords_are_rejected()
+    {
+        DatabaseConnectionValidator.Validate(
+            "Server=sql01.internal;Database=HR_Approved;Trusted_Connection=True;User Instance=True",
+            DevPolicy, "Development").IsAllowed.Should().BeFalse();
+
+        DatabaseConnectionValidator.Validate(
+            "Server=sql01.internal;Database=HR_Approved;Trusted_Connection=True;Network Library=DBMSSOCN",
+            DevPolicy, "Development").IsAllowed.Should().BeFalse();
+
+        DatabaseConnectionValidator.Validate(
+            "Server=sql01.internal;Database=HR_Approved;Trusted_Connection=True;Context Connection=True",
+            DevPolicy, "Development").IsAllowed.Should().BeFalse();
+    }
+
+    [Fact]
+    public void Configuration_override_via_env_or_cli_to_unauthorized_server_is_rejected()
+    {
+        var config = new Microsoft.Extensions.Configuration.ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["DatabaseSecurity:EnforceAllowlist"] = "true",
+                ["DatabaseSecurity:AllowedServer"] = "sql01.internal",
+                ["DatabaseSecurity:AllowedDatabase"] = "HR_Approved",
+                ["ConnectionStrings:liveDB"] = "Server=rogue-db.attacker.local;Database=HR_Approved;Trusted_Connection=True;Encrypt=True"
+            })
+            .Build();
+
+        var policy = config.GetSection(DatabaseSecurityOptions.SectionName)
+            .Get<DatabaseSecurityOptions>()!;
+        var cs = config["ConnectionStrings:liveDB"]!;
+
+        var act = () => DatabaseConnectionValidator.ValidateOrThrow(cs, policy, "Production");
+        act.Should().Throw<DatabaseConnectionPolicyException>();
     }
 
     // ---- Guard interceptor: blocks before any network I/O, on both open paths ----
