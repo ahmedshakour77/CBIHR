@@ -6,18 +6,18 @@ closed until they are done.
 
 ## 1. Database connection security (FC-01 / FC-04)
 
-- [ ] Set `DatabaseSecurity:EnforceAllowlist=true` in the production environment.
+- [ ] Confirm `DatabaseSecurity:EnforceAllowlist=true` (mandatory in all environments; startup fails closed if false).
 - [ ] Set `AllowedServer` = the exact SQL Server instance name, `AllowedDatabase`
       = the production database name.
-- [ ] Keep `AllowTestAccessToProduction=false`, `AllowAutomaticMigrations=false`,
-      `AllowAutomaticDatabaseCreation=false`.
+- [ ] Keep `AllowExternalServers=false`, `AllowTestAccessToProduction=false`,
+      `AllowAutomaticMigrations=false`, `AllowAutomaticDatabaseCreation=false`,
+      `AllowUnvalidatedCertificates=false` (all prohibited in Production).
 - [ ] **Certificate (FC-04, blocking for encrypted connections)**: provision a
       CA-issued certificate whose SAN matches the SQL Server hostname; install on
       the SQL Server instance; set `Force Encryption`; verify the chain from the
       app server. Then set the production connection string to
       `Encrypt=true;TrustServerCertificate=false` (host name validation is on by
-      default). Do NOT set `AllowUnvalidatedCertificates=true` except as a
-      documented, time-boxed institutional exception.
+      default). `AllowUnvalidatedCertificates` is permanently rejected in Production.
 - [ ] Remove `TrustServerCertificate=True` from any remaining operator tooling
       connection strings (dev LocalDB usage may keep it).
 
