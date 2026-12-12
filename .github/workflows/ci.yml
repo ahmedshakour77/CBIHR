@@ -116,6 +116,11 @@ jobs:
       env:
         ASPNETCORE_ENVIRONMENT: Development
         CI_DB: "Server=(localdb)\\MSSQLLocalDB;Database=API_HR_Node_CI_Migrations;Trusted_Connection=True;TrustServerCertificate=True"
+        ConnectionStrings__liveDB: "Server=(localdb)\\MSSQLLocalDB;Database=API_HR_Node_CI_Migrations;Trusted_Connection=True;TrustServerCertificate=True"
+        DatabaseSecurity__EnforceAllowlist: "true"
+        DatabaseSecurity__AllowedServer: "(localdb)\\MSSQLLocalDB"
+        DatabaseSecurity__AllowedDatabase: "API_HR_Node_CI_Migrations"
+        DatabaseSecurity__AllowAutomaticDatabaseCreation: "true"
       run: |
         dotnet ef database update --configuration Release --no-build --connection "$env:CI_DB"
         dotnet ef database update 20261021080951_AddDriverToEmployeeVehicles --configuration Release --no-build --connection "$env:CI_DB"
@@ -198,6 +203,7 @@ jobs:
         languages: csharp, javascript-typescript
         build-mode: none
         queries: security-extended
+        config-file: .github/codeql/codeql-config.yml
 
     - uses: github/codeql-action/analyze@45775bd8235c68ba998cffa5171334d58593da47 # v3.28.15
       with:

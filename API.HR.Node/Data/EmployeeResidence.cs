@@ -175,8 +175,10 @@ public sealed class EmployeeResidence
 
         text = text.Trim();
 
+        var regexTimeout = TimeSpan.FromMilliseconds(200);
+
         // 1. Google Maps exact pin coordinates (!3d{lat}!4d{lng})
-        var pinMatch = System.Text.RegularExpressions.Regex.Match(text, @"!3d(-?[0-9]{1,2}(?:\.[0-9]+)?)!4d(-?[0-9]{1,3}(?:\.[0-9]+)?)");
+        var pinMatch = System.Text.RegularExpressions.Regex.Match(text, @"!3d(-?[0-9]{1,2}(?:\.[0-9]+)?)!4d(-?[0-9]{1,3}(?:\.[0-9]+)?)", System.Text.RegularExpressions.RegexOptions.None, regexTimeout);
         if (pinMatch.Success)
         {
             if (TryNormalize(pinMatch.Groups[1].Value, pinMatch.Groups[2].Value, out var coords))
@@ -184,7 +186,7 @@ public sealed class EmployeeResidence
         }
 
         // 2. Query parameters (?q=lat,lng or &q=lat,lng or ll=lat,lng or query=lat,lng)
-        var qMatch = System.Text.RegularExpressions.Regex.Match(text, @"(?:[\?&](?:q|query|ll|sll)=|destination=)(-?[0-9]{1,2}(?:\.[0-9]+)?)[,\s]+(-?[0-9]{1,3}(?:\.[0-9]+)?)");
+        var qMatch = System.Text.RegularExpressions.Regex.Match(text, @"(?:[\?&](?:q|query|ll|sll)=|destination=)(-?[0-9]{1,2}(?:\.[0-9]+)?)[,\s]+(-?[0-9]{1,3}(?:\.[0-9]+)?)", System.Text.RegularExpressions.RegexOptions.None, regexTimeout);
         if (qMatch.Success)
         {
             if (TryNormalize(qMatch.Groups[1].Value, qMatch.Groups[2].Value, out var coords))
@@ -192,7 +194,7 @@ public sealed class EmployeeResidence
         }
 
         // 3. Google Maps viewport center (@lat,lng)
-        var atMatch = System.Text.RegularExpressions.Regex.Match(text, @"@(-?[0-9]{1,2}(?:\.[0-9]+)?)[,\s]+(-?[0-9]{1,3}(?:\.[0-9]+)?)");
+        var atMatch = System.Text.RegularExpressions.Regex.Match(text, @"@(-?[0-9]{1,2}(?:\.[0-9]+)?)[,\s]+(-?[0-9]{1,3}(?:\.[0-9]+)?)", System.Text.RegularExpressions.RegexOptions.None, regexTimeout);
         if (atMatch.Success)
         {
             if (TryNormalize(atMatch.Groups[1].Value, atMatch.Groups[2].Value, out var coords))
@@ -200,7 +202,7 @@ public sealed class EmployeeResidence
         }
 
         // 4. DMS degrees format (e.g. 33°18'54.7"N 44°21'58.0"E)
-        var dmsMatch = System.Text.RegularExpressions.Regex.Match(text, @"([0-9]{1,2})[°\s]+([0-9]{1,2})['\s]+([0-9]+(?:\.[0-9]+)?)?[""'\s]*([NSns])[, \s]+([0-9]{1,3})[°\s]+([0-9]{1,2})['\s]+([0-9]+(?:\.[0-9]+)?)?[""'\s]*([EWew])");
+        var dmsMatch = System.Text.RegularExpressions.Regex.Match(text, @"([0-9]{1,2})[°\s]+([0-9]{1,2})['\s]+([0-9]+(?:\.[0-9]+)?)?[""'\s]*([NSns])[, \s]+([0-9]{1,3})[°\s]+([0-9]{1,2})['\s]+([0-9]+(?:\.[0-9]+)?)?[""'\s]*([EWew])", System.Text.RegularExpressions.RegexOptions.None, regexTimeout);
         if (dmsMatch.Success)
         {
             if (double.TryParse(dmsMatch.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture, out var latD) &&
@@ -223,7 +225,7 @@ public sealed class EmployeeResidence
         }
 
         // 5. Standard coordinates pairs (e.g. "33.3152, 44.3661" or "33.3152 44.3661")
-        var genMatch = System.Text.RegularExpressions.Regex.Match(text, @"(?:\b|[@=/?])([0-9]{1,2}(?:\.[0-9]+)?)[,\s]+([0-9]{1,3}(?:\.[0-9]+)?)");
+        var genMatch = System.Text.RegularExpressions.Regex.Match(text, @"(?:\b|[@=/?])([0-9]{1,2}(?:\.[0-9]+)?)[,\s]+([0-9]{1,3}(?:\.[0-9]+)?)", System.Text.RegularExpressions.RegexOptions.None, regexTimeout);
         if (genMatch.Success)
         {
             if (TryNormalize(genMatch.Groups[1].Value, genMatch.Groups[2].Value, out var coords))

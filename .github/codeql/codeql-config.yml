@@ -1,0 +1,7 @@
+name: "CodeQL Config"
+
+paths-ignore:
+  - API.HR.Node/wwwroot/lib/**
+  - API.HR.Node/wwwroot/js/apexcharts.min.js
+  - API.HR.Node/wwwroot/js/html2pdf.bundle.min.js
+  - API.HR.Node/wwwroot/js/leaflet.js

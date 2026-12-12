@@ -104,7 +104,13 @@ public static class DatabaseConnectionValidator
                     $"Server '{builder.DataSource}' is not the approved server '{policy.AllowedServer}'.");
             }
 
-            if (!string.Equals(builder.InitialCatalog, policy.AllowedDatabase, StringComparison.OrdinalIgnoreCase))
+            var isAllowedMasterCreation =
+                string.Equals(builder.InitialCatalog, "master", StringComparison.OrdinalIgnoreCase) &&
+                policy.AllowAutomaticDatabaseCreation &&
+                !IsProduction(environmentName);
+
+            if (!isAllowedMasterCreation &&
+                !string.Equals(builder.InitialCatalog, policy.AllowedDatabase, StringComparison.OrdinalIgnoreCase))
             {
                 return DatabaseConnectionValidationResult.Rejected(
                     $"Database '{builder.InitialCatalog}' is not the approved database '{policy.AllowedDatabase}'.");

@@ -44,8 +44,8 @@ window.passkeyHelper = {
     registerPasskey: async function (optionsJson) {
         try {
             if (window.location.hostname === '127.0.0.1') {
-                var target = window.location.href.replace('://127.0.0.1', '://localhost');
-                window.location.href = target;
+                var port = window.location.port ? ':' + window.location.port : '';
+                window.location.replace(window.location.protocol + '//localhost' + port + window.location.pathname + window.location.search + window.location.hash);
                 throw new Error('متصفحات الويب لا تسمح بتسجيل البصمة عبر IP مباشر (127.0.0.1). جارٍ تحويلك إلى localhost...');
             }
 

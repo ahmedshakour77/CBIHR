@@ -27,7 +27,7 @@ public static class CanvaEndpoints
 
             var scheme = httpContext.Request.Scheme;
             var host = httpContext.Request.Host.Value;
-            var effectiveRedirectUri = IsCallbackUri(redirectUri)
+            var effectiveRedirectUri = IsCallbackUri(redirectUri, httpContext.Request.Host.Host)
                 ? redirectUri!
                 : $"{scheme}://{host}/api/canva/callback";
 
@@ -76,7 +76,7 @@ public static class CanvaEndpoints
                 ? $"{cacheData.returnUrl}&connected=true" 
                 : $"{cacheData.returnUrl}?connected=true";
 
-            return Results.Redirect(target);
+            return Results.LocalRedirect(target);
         })
         .AllowAnonymous();
 
@@ -198,10 +198,11 @@ public static class CanvaEndpoints
         && !url.StartsWith("/\\")
         && Uri.TryCreate(url, UriKind.Relative, out _);
 
-    /// <summary>An override must still point at this app's callback route.</summary>
-    private static bool IsCallbackUri(string? uri) =>
+    /// <summary>An override must still point at this app's callback route on the same host.</summary>
+    private static bool IsCallbackUri(string? uri, string requestHost) =>
         Uri.TryCreate(uri, UriKind.Absolute, out var u)
         && (u.Scheme == Uri.UriSchemeHttps || u.IsLoopback)
+        && (u.IsLoopback || string.Equals(u.Host, requestHost, StringComparison.OrdinalIgnoreCase))
         && u.AbsolutePath.Equals("/api/canva/callback", StringComparison.OrdinalIgnoreCase)
         && string.IsNullOrEmpty(u.Query);
 }
