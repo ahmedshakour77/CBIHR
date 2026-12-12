@@ -22,7 +22,8 @@ namespace API.HR.Node.Tests;
 /// and the sensitive civil-data endpoint (post FC-02 hardening).
 /// </summary>
 [Trait("Category", "Integration")]
-public sealed class AuthenticatedAuthorizationTests : IClassFixture<IsolatedAppFactory>, IAsyncLifetime
+[Collection("IsolatedAppCollection")]
+public sealed class AuthenticatedAuthorizationTests : IAsyncLifetime
 {
     private const string Header = API.HR.Node.Security.TestAuthenticationHandler.UserNameHeader;
     private readonly string _runId = Guid.NewGuid().ToString("N")[..8];

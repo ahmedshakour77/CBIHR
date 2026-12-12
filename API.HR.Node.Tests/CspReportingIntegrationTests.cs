@@ -10,7 +10,8 @@ namespace API.HR.Node.Tests;
 /// response, and the anonymous violation-report endpoint accepts browser reports.
 /// </summary>
 [Trait("Category", "Integration")]
-public sealed class CspReportingIntegrationTests(IsolatedAppFactory factory) : IClassFixture<IsolatedAppFactory>
+[Collection("IsolatedAppCollection")]
+public sealed class CspReportingIntegrationTests(IsolatedAppFactory factory)
 {
     [Fact]
     public async Task Security_headers_include_hardened_csp_with_reporting()

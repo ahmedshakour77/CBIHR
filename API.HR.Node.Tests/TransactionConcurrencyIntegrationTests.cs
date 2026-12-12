@@ -15,7 +15,8 @@ namespace API.HR.Node.Tests;
 /// approved isolated LocalDB test database (never production data).
 /// </summary>
 [Trait("Category", "Integration")]
-public sealed class TransactionConcurrencyIntegrationTests : IClassFixture<IsolatedAppFactory>, IAsyncLifetime
+[Collection("IsolatedAppCollection")]
+public sealed class TransactionConcurrencyIntegrationTests : IAsyncLifetime
 {
     private const string Header = API.HR.Node.Security.TestAuthenticationHandler.UserNameHeader;
     private readonly string _runId = Guid.NewGuid().ToString("N")[..8];

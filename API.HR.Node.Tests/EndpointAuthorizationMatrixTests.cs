@@ -130,8 +130,14 @@ public sealed class IsolatedAppFactory : WebApplicationFactory<Program>
     }
 }
 
+[CollectionDefinition("IsolatedAppCollection")]
+public sealed class IsolatedAppCollection : ICollectionFixture<IsolatedAppFactory>
+{
+}
+
 [Trait("Category", "Integration")]
-public sealed class EndpointAuthorizationMatrixTests(IsolatedAppFactory factory) : IClassFixture<IsolatedAppFactory>
+[Collection("IsolatedAppCollection")]
+public sealed class EndpointAuthorizationMatrixTests(IsolatedAppFactory factory)
 {
     /// <summary>Endpoints that are intentionally reachable without a session (documented in P0_Authorization_Matrix.md).</summary>
     private static readonly string[] ExpectedAnonymousPrefixes =
