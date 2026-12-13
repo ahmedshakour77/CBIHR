@@ -44,20 +44,22 @@ public static class DatabaseConnectionValidator
                 $"Connection string could not be parsed ({ex.GetType().Name}). Refusing ambiguous connection settings.");
         }
 
-        // No credentials may travel inside a connection string. The app authenticates to
-        // SQL Server with the service identity (integrated / AD authentication) only.
-        if (!string.IsNullOrEmpty(builder.UserID) || !string.IsNullOrEmpty(builder.Password))
+        // Inline SQL credentials are rejected unless AllowSqlAuthentication is explicitly enabled.
+        if (!policy.AllowSqlAuthentication)
         {
-            return DatabaseConnectionValidationResult.Rejected(
-                "Inline SQL credentials are not permitted; use integrated / Active Directory authentication.");
-        }
+            if (!string.IsNullOrEmpty(builder.UserID) || !string.IsNullOrEmpty(builder.Password))
+            {
+                return DatabaseConnectionValidationResult.Rejected(
+                    "Inline SQL credentials are not permitted; use integrated / Active Directory authentication.");
+            }
 
-        if (!builder.IntegratedSecurity &&
-            builder.Authentication != SqlAuthenticationMethod.ActiveDirectoryIntegrated &&
-            builder.Authentication != SqlAuthenticationMethod.ActiveDirectoryDefault)
-        {
-            return DatabaseConnectionValidationResult.Rejected(
-                $"Authentication mode '{builder.Authentication}' is not permitted; only integrated authentication is allowed.");
+            if (!builder.IntegratedSecurity &&
+                builder.Authentication != SqlAuthenticationMethod.ActiveDirectoryIntegrated &&
+                builder.Authentication != SqlAuthenticationMethod.ActiveDirectoryDefault)
+            {
+                return DatabaseConnectionValidationResult.Rejected(
+                    $"Authentication mode '{builder.Authentication}' is not permitted; only integrated authentication is allowed.");
+            }
         }
 
         // File-attached databases, user instances, and in-proc connections can redirect storage anywhere.

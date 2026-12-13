@@ -50,6 +50,9 @@ public sealed class DatabaseSecurityOptions
     /// <summary>Upper bound for Connect Timeout (seconds). 0 disables the cap. Default 30.</summary>
     public int ConnectionTimeoutSeconds { get; set; } = 30;
 
+    /// <summary>Permits SQL Server username/password authentication to the allow-listed server/database. Default false.</summary>
+    public bool AllowSqlAuthentication { get; set; }
+
     public static bool Validate(DatabaseSecurityOptions options)
     {
         if (!options.EnforceAllowlist)

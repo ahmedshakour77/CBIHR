@@ -38,8 +38,9 @@ public static class TrustedDatabasePolicyProvider
 
         var policyPath = explicitPolicyFilePath ?? GetDefaultPolicyPath(contentRootPath);
         var isProduction = DatabaseConnectionValidator.IsProduction(environmentName);
+        var isTesting = string.Equals(environmentName, DatabaseConnectionValidator.TestingEnvironment, StringComparison.OrdinalIgnoreCase);
 
-        if (File.Exists(policyPath))
+        if ((!isTesting || explicitPolicyFilePath is not null) && File.Exists(policyPath))
         {
             var trusted = LoadFromFile(policyPath);
             EnsureNoConflictingOverrides(trusted, appConfigPolicy);

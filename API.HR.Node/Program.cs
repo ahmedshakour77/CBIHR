@@ -689,6 +689,7 @@ builder.Services.AddOptions<DatabaseSecurityOptions>()
         opts.AllowAutomaticDatabaseCreation = databaseSecurity.AllowAutomaticDatabaseCreation;
         opts.AllowUnvalidatedCertificates = databaseSecurity.AllowUnvalidatedCertificates;
         opts.ConnectionTimeoutSeconds = databaseSecurity.ConnectionTimeoutSeconds;
+        opts.AllowSqlAuthentication = databaseSecurity.AllowSqlAuthentication;
     })
     .Validate(options =>
     {
