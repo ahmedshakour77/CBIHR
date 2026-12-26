@@ -1,0 +1,610 @@
+@page "/grade-distribution"
+@rendermode InteractiveServer
+@using API.HR.Node.Data
+@using API.HR.Node.Security
+@using API.HR.Node.Services.Dashboard
+@using API.HR.Node.Services.OrganizationalHierarchy
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.EntityFrameworkCore
+@attribute [Authorize]
+
+@inject IServiceScopeFactory ScopeFactory
+@inject AuthenticationStateProvider AuthStateProvider
+@inject IFormationKpiService FormationKpiService
+@inject NavigationManager NavigationManager
+@inject API.HR.Node.Services.Localization.ILanguageService Lang
+@inject ILogger<GradeDistributionPage> Logger
+@implements IDisposable
+
+<PageTitle>@L("توزيع الدرجات | الموظف ٣٦٠°", "دابەشبوونی پلەکان | الموظف ٣٦٠°")</PageTitle>
+
+<div class="gd">
+    <header class="gd-head">
+        <div class="gd-head-titles">
+            <h1 class="hr-h1 hr-balance">@L("توزيع الدرجات", "دابەشبوونی پلەکان")</h1>
+            <p class="gd-head-meta">
+                @L("جسم مقسوم بالتساوي إلى 14 درجة، من العليا أ عند الرأس إلى العاشرة عند القدمين. عرضه عند كل درجة هو عدد موظفيها.",
+                   "جەستەیەک بە یەکسانی دابەشکراوە بۆ 14 پلە، لە باڵای أ لە سەرەوە تا دەیەم لە پێیەکان. پانییەکەی لە هەر پلەیەکدا ژمارەی کارمەندانیەتی.")
+            </p>
+            @if (scopeLocked && !string.IsNullOrWhiteSpace(lockedFormationName))
+            {
+                <p class="gd-head-lock">
+                    <Icon Name="lock-closed" Size="xs" />
+                    <span>@L($"النطاق محصور بتشكيل ({lockedFormationName}) وفق صلاحيات حسابك.", $"چوارچێوەکە سنووردارە بە پێکهاتەی ({lockedFormationName}).")</span>
+                </p>
+            }
+        </div>
+
+        <div class="gd-head-actions">
+            @if (!scopeLocked && formationOptions.Count > 1)
+            {
+                <select class="hr-input gd-formation-select"
+                        aria-label="@L("تصفية حسب التشكيل", "پاڵاوتن بەپێی پێکهاتە")"
+                        value="@(selectedFormationId?.ToString() ?? string.Empty)"
+                        @onchange="OnFormationChangedAsync">
+                    <option value="">@L("جميع التشكيلات", "هەموو پێکهاتەکان")</option>
+                    @foreach (var f in formationOptions)
+                    {
+                        <option value="@f.Id">@f.Name</option>
+                    }
+                </select>
+            }
+
+            <div class="hr-segment" role="group" aria-label="@L("مقياس عرض الجسم", "پێوەری پانی جەستە")">
+                <button type="button" class="hr-segment-btn"
+                        aria-pressed="@(isCompressed ? "false" : "true")"
+                        @onclick="() => SetScaleMode(false)">
+                    @L("عرض حقيقي", "پانی ڕاستەقینە")
+                </button>
+                <button type="button" class="hr-segment-btn"
+                        aria-pressed="@(isCompressed ? "true" : "false")"
+                        @onclick="() => SetScaleMode(true)">
+                    @L("إبراز الدرجات الصغيرة", "دەرخستنی پلە بچووکەکان")
+                </button>
+            </div>
+
+            <button type="button" class="hr-btn hr-btn-secondary" @onclick="LoadDataAsync" disabled="@isLoading">
+                <Icon Name="arrow-path" Size="sm" />
+                <span>@(isLoading ? L("جارٍ التحديث…", "نوێ دەکرێتەوە…") : L("تحديث", "نوێکردنەوە"))</span>
+            </button>
+        </div>
+    </header>
+
+    @if (isLoading)
+    {
+        <div class="gd-grid" aria-hidden="true">
+            <div class="hr-card gd-body-card"><DsSkeleton Count="8" /></div>
+            <div class="hr-card gd-ledger-card"><DsSkeleton Count="8" /></div>
+        </div>
+    }
+    else if (loadFailed)
+    {
+        <div class="hr-alert hr-alert-danger" role="alert">
+            <Icon Name="exclamation-triangle" Size="sm" />
+            <div>
+                <strong>@L("تعذّر تحميل بيانات توزيع الدرجات.", "بارکردنی داتای دابەشبوونی پلەکان سەرنەکەوت.")</strong>
+                <button type="button" class="hr-btn hr-btn-secondary hr-btn-sm" style="margin-inline-start:var(--s-2);" @onclick="LoadDataAsync">
+                    @L("إعادة المحاولة", "دووبارە هەوڵبدەرەوە")
+                </button>
+            </div>
+        </div>
+    }
+    else if (TotalEmployees == 0)
+    {
+        <div class="hr-card gd-empty">
+            <Icon Name="users" Size="lg" />
+            <p>@L("لا توجد بيانات موظفين مسجلين ضمن النطاق المحدد.", "هیچ داتایەکی کارمەند لە چوارچێوەی دیاریکراودا نەدۆزرایەوە.")</p>
+        </div>
+    }
+    else
+    {
+        <section class="gd-kpi-strip" aria-label="@L("ملخص توزيع الدرجات", "پوختەی دابەشبوونی پلەکان")">
+            <div class="gd-kpi">
+                <span class="gd-kpi-label">@L("إجمالي الموظفين", "کۆی کارمەندان")</span>
+                <strong class="gd-kpi-val hr-num">@TotalEmployees.ToString("N0")</strong>
+            </div>
+            <div class="gd-kpi">
+                <span class="gd-kpi-label">@L("الدرجات المشغولة", "پلە چالاکەکان")</span>
+                <strong class="gd-kpi-val hr-num"><bdi dir="ltr">@Bands.Count(b => b.Slot >= 0 && b.Count > 0) / @GradeCodes.Length</bdi></strong>
+            </div>
+            <div class="gd-kpi">
+                <span class="gd-kpi-label">@L("أكبر درجة عدداً", "زۆرترین ژمارە لە پلەیەکدا")</span>
+                <strong class="gd-kpi-val">@(LargestBand?.GradeName ?? "—")</strong>
+                @if (LargestBand is not null)
+                {
+                    <span class="gd-kpi-sub hr-num">@LargestBand.Count.ToString("N0") (@LargestBand.SharePercent.ToString("0.0")%)</span>
+                }
+            </div>
+            <div class="gd-kpi">
+                <span class="gd-kpi-label">@L("الدرجات العليا والخاصة", "پلە باڵا و تایبەتەکان")</span>
+                <strong class="gd-kpi-val hr-num">@SeniorCount.ToString("N0")</strong>
+                <span class="gd-kpi-sub hr-num">@((TotalEmployees > 0 ? SeniorCount * 100.0 / TotalEmployees : 0).ToString("0.0"))%</span>
+            </div>
+        </section>
+
+        <div class="gd-grid">
+            @* ==================== GRADE BODY: 14 equal bands, width = headcount ==================== *@
+            <section class="hr-card gd-body-card" aria-labelledby="gd-body-title">
+                <div class="gd-card-head">
+                    <div>
+                        <h2 class="hr-h2" id="gd-body-title">@L("جسم الهيكل الوظيفي", "جەستەی پێکهاتەی وەزیفی")</h2>
+                        <p class="gd-card-sub">
+                            @(isCompressed
+                                ? L("العرض هنا مضغوط لإظهار الدرجات قليلة العدد، فلا تُقارن العروض كنسب. الأعداد فعلية.",
+                                    "پانی لێرە پەستێنراوە بۆ دەرخستنی پلە بچووکەکان، وەک ڕێژە بەراوردی مەکە. ژمارەکان ڕاستەقینەن.")
+                                : L("درجة بضعف العدد تظهر بضعف العرض. الظل خلفها جسم بشري طبيعي للمقارنة فقط.",
+                                    "پلەیەک بە دوو ئەوەندەی ژمارە، بە دوو ئەوەندەی پانی دەردەکەوێت. سێبەرەکە جەستەیەکی ئاساییە تەنها بۆ بەراورد."))
+                        </p>
+                    </div>
+                </div>
+
+                @if (Body is not null)
+                {
+                    <div class="gd-stage">
+                        <svg class="gd-svg" viewBox="0 0 620 @(Body.UnitsPerEmployee is null ? 748 : 786)" role="group" aria-labelledby="gd-body-title">
+                            <path class="gd-ghost" aria-hidden="true" transform="translate(@F(BodyCenterX - 210) 0)" d="@HumanOutline" />
+
+                            @foreach (var band in Bands.Where(b => b.Slot >= 0))
+                            {
+                                var top = Body.BandTop(band.Slot);
+                                var mid = Body.BandMiddle(band.Slot);
+                                var half = Body.BandWidth(band.Slot) / 2;
+                                var isActive = ActiveBand?.GradeKey == band.GradeKey;
+
+                                <g @key="band.GradeKey"
+                                   class="gd-band @(isActive ? "is-active" : null)"
+                                   tabindex="0"
+                                   role="button"
+                                   aria-pressed="@(selectedBand?.GradeKey == band.GradeKey ? "true" : "false")"
+                                   aria-label="@($"{band.GradeName}: {band.Count:N0} ({band.SharePercent:0.0}%)")"
+                                   @onclick="() => SelectBand(band)"
+                                   @onkeydown="e => OnBandKeyDown(e, band)"
+                                   @onmouseenter="() => hoveredBand = band"
+                                   @onmouseleave="() => hoveredBand = null">
+                                    <rect class="gd-band-row" x="0" y="@F(top)" width="620" height="@F(Body.BandHeight)" />
+                                    @if (band.Slot > 0)
+                                    {
+                                        <line class="gd-band-rule" x1="0" x2="620" y1="@F(top)" y2="@F(top)" />
+                                    }
+                                    @if (half < 2)
+                                    {
+                                        <line class="gd-spine" x1="@F(BodyCenterX)" x2="@F(BodyCenterX)" y1="@F(top)" y2="@F(top + Body.BandHeight)" />
+                                    }
+                                    <path class="gd-band-shape" d="@Body.BandPath(band.Slot)" fill="@band.Color" />
+                                    @if (isActive && half > 8)
+                                    {
+                                        <path class="gd-measure" aria-hidden="true"
+                                              d="M@(F(BodyCenterX - half + 3)) @(F(mid))H@(F(BodyCenterX + half - 3))M@(F(BodyCenterX - half + 3)) @(F(mid - 6))v12M@(F(BodyCenterX + half - 3)) @(F(mid - 6))v12" />
+                                    }
+                                    <text class="gd-band-name" x="612" y="@F(mid + 5)">@band.ShortLabel</text>
+                                    <text class="gd-band-count" x="8" y="@F(mid + 5)">@band.Count.ToString("N0")</text>
+                                </g>
+                            }
+
+                            @foreach (var side in new[] { -1, 1 })
+                            {
+                                if (Body.ArmCrease(side) is { } crease)
+                                {
+                                    <path class="gd-crease" aria-hidden="true" d="@crease" />
+                                }
+                            }
+
+                            @if (Body.ScaleBarCount(140) is { } barCount)
+                            {
+                                var barHalf = barCount * Body.UnitsPerEmployee!.Value / 2;
+                                <g class="gd-scale">
+                                    <path d="M@(F(BodyCenterX - barHalf)) 746v8M@(F(BodyCenterX - barHalf)) 750H@(F(BodyCenterX + barHalf))M@(F(BodyCenterX + barHalf)) 746v8" />
+                                    <text x="@F(BodyCenterX)" y="776">@L($"هذا العرض = {barCount:N0} موظف", $"ئەم پانییە = {barCount:N0} کارمەند")</text>
+                                </g>
+                            }
+                        </svg>
+                    </div>
+                }
+
+                @if (OutsideScaleCount > 0)
+                {
+                    <p class="gd-card-sub gd-outside">
+                        @L($"{OutsideScaleCount:N0} موظف بلا درجة ضمن السلم، وهم في الجدول فقط ولا يدخلون في شكل الجسم.",
+                           $"{OutsideScaleCount:N0} کارمەند پلەیان لە پێوەرەکەدا نییە، تەنها لە خشتەکەدان و لە شێوەی جەستەکەدا نین.")
+                    </p>
+                }
+            </section>
+
+            @* ==================== SYNCHRONIZED GRADE LEDGER & DETAILS ==================== *@
+            <div class="gd-side">
+                @if (ActiveBand is not null)
+                {
+                    <section class="hr-card gd-spotlight" aria-live="polite">
+                        <div class="gd-spotlight-head">
+                            <div class="gd-spotlight-title">
+                                <span class="gd-swatch gd-swatch-lg" style="background:@ActiveBand.Color;"></span>
+                                <div>
+                                    <h2 class="hr-h2">@ActiveBand.GradeName</h2>
+                                    <p class="gd-card-sub">
+                                        @L($"تمثل {ActiveBand.SharePercent:0.0}% من إجمالي حجم القوة البشرية ({ActiveBand.Count:N0} موظف)",
+                                           $"{ActiveBand.SharePercent:0.0}% لە کۆی گشتی هێزی مرۆیی ({ActiveBand.Count:N0} کارمەند)")
+                                    </p>
+                                </div>
+                            </div>
+                            <span class="gd-zone-badge">@ActiveBand.AnatomicalZone</span>
+                        </div>
+
+                        <div class="gd-spotlight-stats">
+                            <div class="gd-mini-stat">
+                                <span class="gd-mini-label">@L("ذكور", "نێر")</span>
+                                <strong class="hr-num">@ActiveBand.MaleCount.ToString("N0")</strong>
+                            </div>
+                            <div class="gd-mini-stat">
+                                <span class="gd-mini-label">@L("إناث", "مێ")</span>
+                                <strong class="hr-num">@ActiveBand.FemaleCount.ToString("N0")</strong>
+                            </div>
+                            <div class="gd-mini-stat">
+                                <span class="gd-mini-label">@L("متوسط العمر", "تەمەنی ناوەند")</span>
+                                <strong class="hr-num">@(ActiveBand.AverageAge.HasValue ? $"{ActiveBand.AverageAge:0.0}" : "—")</strong>
+                            </div>
+                        </div>
+
+                        @if (ActiveBand.TopFormations.Count > 0)
+                        {
+                            <div class="gd-formations">
+                                <h3 class="gd-subhead">@L("أبرز التشكيلات في هذه الدرجة", "دیارترین پێکهاتەکان لەم پلەیەدا")</h3>
+                                @foreach (var fm in ActiveBand.TopFormations)
+                                {
+                                    var fmPct = ActiveBand.Count > 0 ? fm.Count * 100.0 / ActiveBand.Count : 0;
+                                    <div class="gd-fm-row">
+                                        <span class="gd-fm-name">@fm.Name</span>
+                                        <div class="gd-fm-bar-track">
+                                            <div class="gd-fm-bar-fill" style="width:@F(fmPct)%; background:@ActiveBand.Color;"></div>
+                                        </div>
+                                        <span class="gd-fm-val hr-num">@fm.Count.ToString("N0")</span>
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </section>
+                }
+
+                <section class="hr-card gd-ledger-card">
+                    <div class="gd-card-head">
+                        <h2 class="hr-h2">@L("جدول تقسيم الدرجات", "خشتەی دابەشبوونی پلەکان")</h2>
+                        <span class="gd-card-sub">@L("انقر على أي درجة لتثبيتها على الجسم", "کرتە لە هەر پلەیەک بکە بۆ نیشاندانی لەسەر جەستەکە")</span>
+                    </div>
+
+                    <div class="gd-table-wrap">
+                        <table class="hr-table gd-table">
+                            <thead>
+                                <tr>
+                                    <th>@L("الدرجة", "پلە")</th>
+                                    <th class="gd-num-col">@L("العدد", "ژمارە")</th>
+                                    <th class="gd-num-col">@L("النسبة", "ڕێژە")</th>
+                                    <th>@L("التمثيل النسبي", "پشک")</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var band in Bands)
+                                {
+                                    var isSelected = selectedBand?.GradeKey == band.GradeKey;
+                                    <tr class="@(isSelected ? "is-selected" : null)"
+                                        @onclick="() => SelectBand(band)"
+                                        @onmouseenter="() => hoveredBand = band"
+                                        @onmouseleave="() => hoveredBand = null">
+                                        <td>
+                                            <div class="gd-grade-cell">
+                                                <span class="gd-swatch" style="background:@band.Color;"></span>
+                                                <span class="gd-grade-name">@band.GradeName</span>
+                                            </div>
+                                        </td>
+                                        <td class="gd-num-col hr-num">@band.Count.ToString("N0")</td>
+                                        <td class="gd-num-col hr-num">@band.SharePercent.ToString("0.0")%</td>
+                                        <td class="gd-bar-col">
+                                            <div class="gd-bar-track">
+                                                <div class="gd-bar-fill" style="width:@F(LargestBand is { Count: > 0 } ? band.Count * 100.0 / LargestBand.Count : 0)%; background:@band.Color;"></div>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private static readonly string[] Palette =
+    [
+        "#a21caf", // العليا أ / قمة الهرم
+        "#c026d3", // العليا ب
+        "#5b21b6", // الخاصة أ
+        "#6d28d9", // الخاصة ب
+        "#0369a1", // الدرجة 1
+        "#0284c7", // الدرجة 2
+        "#0d9488", // الدرجة 3
+        "#047857", // الدرجة 4
+        "#15803d", // الدرجة 5
+        "#b45309", // الدرجة 6
+        "#c2410c", // الدرجة 7
+        "#b91c1c", // الدرجة 8
+        "#9f1239", // الدرجة 9
+        "#475569", // الدرجة 10
+        "#64748b"  // غير محدد
+    ];
+
+    // The salary scale from the head down. Always all fourteen: a grade nobody holds is
+    // a real gap in the body, not a reason to redraw its proportions.
+    private static readonly string[] GradeCodes =
+        ["العليا أ", "العليا ب", "الخاصة أ", "الخاصة ب", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"];
+
+    private const double BodyCenterX = 310;
+    private const double BodyTop = 28;
+    private const double BodyHeight = 704;
+    private const double BodyMaxWidth = 370;
+
+    // A standing figure over the same 28..732 span, centred on x=210. Reference only, no data.
+    private const string HumanOutline =
+        "M 210 28 C 232 28, 245 45, 245 70 C 245 92, 234 109, 224 114 L 224 134 C 244 139, 286 146, 304 166 C 317 180, 323 220, 327 282 C 330 326, 336 364, 335 384 C 334 396, 324 401, 315 397 C 307 393, 305 378, 303 356 L 291 236 C 288 220, 284 214, 280 218 C 278 258, 274 294, 271 320 C 274 344, 278 366, 277 394 L 266 544 C 264 590, 260 644, 256 694 C 256 712, 269 722, 272 729 C 273 733, 260 733, 244 732 C 232 732, 228 725, 228 712 L 225 568 C 222 500, 217 434, 212 406 C 211 402, 209 402, 208 406 C 203 434, 198 500, 195 568 L 192 712 C 192 725, 188 732, 176 732 C 160 733, 147 733, 148 729 C 151 722, 164 712, 164 694 C 160 644, 156 590, 154 544 L 143 394 C 142 366, 146 344, 149 320 C 146 294, 142 258, 140 218 C 136 214, 132 220, 129 236 L 117 356 C 115 378, 113 393, 105 397 C 96 401, 86 396, 85 384 C 84 364, 90 326, 93 282 C 97 220, 103 180, 116 166 C 134 146, 176 139, 196 134 L 196 114 C 186 109, 175 92, 175 70 C 175 45, 188 28, 210 28 Z";
+
+    private static string F(double value) => GradeBodyGeometry.F(value);
+
+    private sealed record FormationCount(string Name, int Count);
+
+    private sealed class GradeBand
+    {
+        public required string GradeKey { get; init; }
+        public required string GradeName { get; init; }
+        public required string ShortLabel { get; init; }
+        /// <summary>Position on the scale, 0 at the head; -1 when the grade is not on it.</summary>
+        public required int Slot { get; init; }
+        public required int Count { get; init; }
+        public required double SharePercent { get; init; }
+        public required string Color { get; init; }
+        public required int MaleCount { get; init; }
+        public required int FemaleCount { get; init; }
+        public double? AverageAge { get; init; }
+        public required List<FormationCount> TopFormations { get; init; }
+        public required string AnatomicalZone { get; init; }
+    }
+
+    private sealed record FormationOption(int Id, string Name);
+
+    private bool isLoading = true;
+    private bool loadFailed;
+    private bool scopeLocked;
+    private string? lockedFormationName;
+    private HashSet<int>? allowedFormationIds;
+    private int? selectedFormationId;
+    private List<FormationOption> formationOptions = [];
+    private bool isCompressed;
+    private GradeBodyGeometry? Body;
+    private int OutsideScaleCount => Bands.Where(b => b.Slot < 0).Sum(b => b.Count);
+
+    private List<GradeBand> Bands = [];
+    private GradeBand? selectedBand;
+    private GradeBand? hoveredBand;
+    private int TotalEmployees;
+    private int SeniorCount;
+    private GradeBand? LargestBand;
+
+    private GradeBand? ActiveBand => hoveredBand ?? selectedBand ?? LargestBand;
+
+    private string L(string ar, string ku) => Lang.IsKurdish ? ku : ar;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await AuthStateProvider.GetAuthenticationStateAsync()).User;
+        var allowed = PermissionResolver.IsAdmin(user)
+            || user.HasPermission(Permissions.JobTitlesView)
+            || user.HasPermission(Permissions.EmployeesView)
+            || user.HasPermission(Permissions.SeniorGradesView)
+            || StaffRoles.All.Any(user.IsInRole);
+
+        if (!allowed)
+        {
+            NavigationManager.NavigateTo("portal", replace: true);
+            return;
+        }
+
+        Lang.OnLanguageChanged += HandleLanguageChanged;
+
+        try
+        {
+            var (isGlobal, lockedId, formations) = await FormationKpiService.GetUserFormationAccessAsync(user);
+            formationOptions = formations.Select(f => new FormationOption(f.Id, f.Name)).ToList();
+            if (!isGlobal)
+            {
+                scopeLocked = true;
+                allowedFormationIds = lockedId is { } id ? [id] : formations.Select(f => f.Id).ToHashSet();
+                lockedFormationName = lockedId is { } lid
+                    ? formations.FirstOrDefault(f => f.Id == lid)?.Name
+                    : formations.Count == 1 ? formations[0].Name : null;
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Failed to resolve formation access on GradeDistributionPage.");
+            scopeLocked = true;
+            allowedFormationIds = [];
+        }
+
+        await LoadDataAsync();
+    }
+
+    private async Task LoadDataAsync()
+    {
+        isLoading = true;
+        loadFailed = false;
+        try
+        {
+            using var scope = ScopeFactory.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var today = DateOnly.FromDateTime(DateTime.Today);
+
+            var query = db.Employees
+                .AsNoTracking()
+                .Where(e => !e.IsArchived);
+
+            if (allowedFormationIds is not null)
+            {
+                query = query.Where(e => e.FormationId.HasValue && allowedFormationIds.Contains(e.FormationId.Value));
+            }
+            else if (selectedFormationId.HasValue)
+            {
+                query = query.Where(e => e.FormationId == selectedFormationId.Value);
+            }
+
+            var employees = await query
+                .Select(e => new
+                {
+                    GradeId = e.GradeId,
+                    GradeName = e.Grade != null ? e.Grade.Name : null,
+                    GradeCode = e.Grade != null ? e.Grade.Code : null,
+                    GenderName = e.Gender != null ? e.Gender.Name : null,
+                    BirthDate = e.BirthDate,
+                    FormationName = e.Formation != null ? e.Formation.Name : null
+                })
+                .ToListAsync();
+
+            TotalEmployees = employees.Count;
+            if (TotalEmployees == 0)
+            {
+                Bands = [];
+                Body = null;
+                selectedBand = null;
+                hoveredBand = null;
+                LargestBand = null;
+                SeniorCount = 0;
+                return;
+            }
+
+            var byGrade = employees.ToLookup(e => WorkforceStats.NormalizeGradeCode(e.GradeCode, e.GradeName));
+            var offScale = byGrade.Select(g => g.Key).Where(k => !GradeCodes.Contains(k)).OrderBy(k => k);
+
+            var built = new List<GradeBand>(GradeCodes.Length + 1);
+            foreach (var code in GradeCodes.Concat(offScale))
+            {
+                var g = byGrade[code].ToList();
+                var slot = Array.IndexOf(GradeCodes, code);
+                var count = g.Count();
+                var male = g.Count(x => IsMale(x.GenderName));
+                var female = g.Count(x => IsFemale(x.GenderName));
+                var ages = g
+                    .Where(x => x.BirthDate.HasValue && x.BirthDate.Value <= today)
+                    .Select(x => (today.DayNumber - x.BirthDate!.Value.DayNumber) / 365.2425)
+                    .ToList();
+
+                var topFormations = g
+                    .GroupBy(x => string.IsNullOrWhiteSpace(x.FormationName) ? L("غير محدد", "دیارینەکراو") : x.FormationName!)
+                    .Select(fg => new FormationCount(fg.Key, fg.Count()))
+                    .OrderByDescending(fg => fg.Count)
+                    .Take(4)
+                    .ToList();
+
+                var label = slot switch
+                {
+                    < 0 => string.IsNullOrWhiteSpace(g[0].GradeName) ? L("غير محدد", "دیارینەکراو") : g[0].GradeName!,
+                    < 4 => code,
+                    _ => L($"الدرجة {code}", $"پلەی {code}")
+                };
+                var storedName = g.Select(x => x.GradeName).FirstOrDefault(n => !string.IsNullOrWhiteSpace(n));
+
+                built.Add(new GradeBand
+                {
+                    GradeKey = code,
+                    GradeName = storedName ?? label,
+                    ShortLabel = label,
+                    Slot = slot,
+                    Count = count,
+                    SharePercent = count * 100.0 / TotalEmployees,
+                    Color = slot < 0 ? Palette[^1] : Palette[slot],
+                    MaleCount = male,
+                    FemaleCount = female,
+                    AverageAge = ages.Count > 0 ? ages.Average() : null,
+                    TopFormations = topFormations,
+                    AnatomicalZone = slot < 0
+                        ? L("خارج السلم", "دەرەوەی پێوەر")
+                        : ResolveAnatomicalZone((slot + 0.5) / GradeCodes.Length)
+                });
+            }
+
+            Bands = built;
+            SeniorCount = built.Where(b => b.Slot is >= 0 and < 4).Sum(b => b.Count);
+            LargestBand = built.OrderByDescending(b => b.Count).FirstOrDefault();
+            selectedBand = LargestBand;
+            hoveredBand = null;
+
+            ComputeGeometry();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Failed to load grade distribution data.");
+            loadFailed = true;
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void ComputeGeometry()
+    {
+        var counts = Bands.Where(b => b.Slot >= 0).OrderBy(b => b.Slot).Select(b => b.Count).ToArray();
+        Body = counts.Any(c => c > 0)
+            ? new GradeBodyGeometry(counts, BodyCenterX, BodyTop, BodyHeight, BodyMaxWidth, isCompressed)
+            : null;
+    }
+
+    private string ResolveAnatomicalZone(double ratio) => ratio switch
+    {
+        < 0.16 => L("الرأس والعنق", "سەر و مل"),
+        < 0.36 => L("الأكتاف والصدر", "شان و سنگ"),
+        < 0.54 => L("الجذع والخصر", "قەد و کەمەر"),
+        < 0.78 => L("الفخذان", "ڕانەکان"),
+        _ => L("الساقان والقاعدة", "قاچ و بنکە")
+    };
+
+    private void SetScaleMode(bool compressed)
+    {
+        if (isCompressed == compressed) return;
+        isCompressed = compressed;
+        ComputeGeometry();
+    }
+
+    private void OnBandKeyDown(KeyboardEventArgs e, GradeBand band)
+    {
+        if (e.Key is "Enter" or " ") SelectBand(band);
+    }
+
+    private async Task OnFormationChangedAsync(ChangeEventArgs e)
+    {
+        var raw = e.Value?.ToString();
+        selectedFormationId = int.TryParse(raw, out var id) ? id : null;
+        await LoadDataAsync();
+    }
+
+    private void SelectBand(GradeBand band)
+    {
+        selectedBand = selectedBand?.GradeKey == band.GradeKey ? LargestBand : band;
+    }
+
+    private static bool IsMale(string? gender) =>
+        !string.IsNullOrWhiteSpace(gender) &&
+        (gender.Contains("ذكر", StringComparison.OrdinalIgnoreCase) ||
+         gender.Contains("male", StringComparison.OrdinalIgnoreCase) ||
+         gender.Contains("نێر", StringComparison.OrdinalIgnoreCase));
+
+    private static bool IsFemale(string? gender) =>
+        !string.IsNullOrWhiteSpace(gender) &&
+        (gender.Contains("أنثى", StringComparison.OrdinalIgnoreCase) ||
+         gender.Contains("انثى", StringComparison.OrdinalIgnoreCase) ||
+         gender.Contains("female", StringComparison.OrdinalIgnoreCase) ||
+         gender.Contains("مێ", StringComparison.OrdinalIgnoreCase));
+
+    private void HandleLanguageChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Lang.OnLanguageChanged -= HandleLanguageChanged;
+    }
+}

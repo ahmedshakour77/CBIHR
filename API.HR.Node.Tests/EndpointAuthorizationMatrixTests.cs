@@ -145,6 +145,7 @@ public sealed class EndpointAuthorizationMatrixTests(IsolatedAppFactory factory)
         "/api/auth/",                     // login, refresh, logout, AD/Microsoft/passkey ceremonies (pre-session)
         "/api/network/aml-connectivity",  // pre-login probe: decides whether domain sign-in is offered
         "/api/canva/callback",            // OAuth redirect target; protected by the one-time state value
+        "/api/systems/verify-code",       // server-to-server Mini-App SSO code exchange; authenticated by clientId + clientSecret
         "/api/csp-report"                 // FC-06: browser CSP violation reports carry no credentials by design
     ];
 

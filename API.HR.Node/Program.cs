@@ -258,6 +258,8 @@ builder.Services.AddScoped<INationalCardService, NationalCardService>();
 builder.Services.AddScoped<IPassportReaderService, PassportReaderService>();
 builder.Services.AddScoped<IFeedbackModalState, FeedbackModalState>();
 builder.Services.AddSingleton<API.HR.Node.Services.Features.ISystemFeatureService, API.HR.Node.Services.Features.SystemFeatureService>();
+builder.Services.AddSingleton<API.HR.Node.Services.HonorBoard.IHonorBoardService, API.HR.Node.Services.HonorBoard.HonorBoardService>();
+builder.Services.AddSingleton<API.HR.Node.Services.Systems.IConnectedSystemsService, API.HR.Node.Services.Systems.ConnectedSystemsService>();
 builder.Services.AddMemoryCache();
 builder.Services.Configure<API.HR.Node.Services.Canva.CanvaOptions>(
     builder.Configuration.GetSection(API.HR.Node.Services.Canva.CanvaOptions.SectionName));
@@ -902,6 +904,12 @@ app.Use(async (context, next) =>
     //  - 'wasm-unsafe-eval': REQUIRED by the tesseract.js OCR engine (passport MRZ
     //    reading) which compiles WASM at runtime.
     //  - img-src https:: map tiles and externally hosted images.
+    var systemsService = context.RequestServices.GetService<API.HR.Node.Services.Systems.IConnectedSystemsService>();
+    var iframeOrigins = systemsService?.GetAllowedIframeOrigins() ?? Array.Empty<string>();
+    var frameSrcDirective = iframeOrigins.Count == 0
+        ? "frame-src 'self' blob:"
+        : $"frame-src 'self' blob: {string.Join(' ', iframeOrigins)}";
+
     context.Response.Headers.Append("Content-Security-Policy", string.Join("; ",
         "default-src 'self'",
         "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'",
@@ -911,7 +919,7 @@ app.Use(async (context, next) =>
         isDevEnvironment
             ? "connect-src 'self' ws: wss: blob: data: http://localhost:* https://localhost:*"
             : "connect-src 'self' wss: blob: data:",
-        "frame-src 'self' blob:",
+        frameSrcDirective,
         "worker-src 'self' blob:",
         "object-src 'none'",
         "base-uri 'self'",
@@ -1014,6 +1022,8 @@ api.MapNationalCardEndpoints();
 api.MapEmployeePassportEndpoints();
 api.MapEmployeeDocumentsEndpoints();
 api.MapUserActivityEndpoints();
+api.MapHonorBoardEndpoints();
+api.MapConnectedSystemsEndpoints();
 
 // Pre-login probe (decides whether domain sign-in is offered): deliberately anonymous.
 api.MapGet("/api/network/aml-connectivity", (API.HR.Node.Services.Network.IAmlConnectivityService net) =>

@@ -1,0 +1,541 @@
+@page "/systems"
+@rendermode InteractiveServer
+@using API.HR.Node.Security
+@using API.HR.Node.Services.Audit
+@using API.HR.Node.Services.Systems
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize]
+
+@inject IConnectedSystemsService SystemsService
+@inject AuthenticationStateProvider AuthStateProvider
+@inject IAuditLogger AuditLogger
+@inject IJSRuntime JSRuntime
+@inject API.HR.Node.Services.DesignSystem.IToastService Toast
+@inject API.HR.Node.Services.Localization.ILanguageService Lang
+@inject ILogger<SystemsPage> Logger
+@implements IDisposable
+
+<PageTitle>@L("الأنظمة | الموظف ٣٦٠°", "سیستەمەکان | الموظف ٣٦٠°")</PageTitle>
+
+<div class="sys">
+    <header class="sys-head">
+        <div class="sys-head-titles">
+            <h1 class="hr-h1 hr-balance">@L("الأنظمة والخدمات المتصلة", "سیستەم و خزمەتگوزارییە بەستراوەکان")</h1>
+            <p class="sys-head-meta">
+                @L("بوابة موحّدة للوصول إلى الأنظمة والتطبيقات المؤسسية المصرح لك باستخدامها مباشرة من داخل النظام.",
+                   "دەروازەیەکی یەکگرتوو بۆ چوونە ناو سیستەم و ئەپڵیکەیشنە دامەزراوەییە ڕێپێدراوەکان.")
+            </p>
+        </div>
+
+        <div class="sys-head-actions">
+            @if (Systems.Count > 0)
+            {
+                <span class="sys-count-pill">
+                    <Icon Name="squares-2x2" Size="xs" />
+                    <span class="hr-num">@FilteredSystems.Count</span>
+                    <span>@L("نظام متاح", "سیستەمی بەردەست")</span>
+                </span>
+            }
+
+            @if (canManage)
+            {
+                <button type="button" class="hr-btn hr-btn-primary" @onclick="OpenAddModal">
+                    <Icon Name="plus" Size="sm" />
+                    <span>@L("إضافة نظام", "زیادکردنی سیستەم")</span>
+                </button>
+            }
+
+            <button type="button" class="hr-btn hr-btn-secondary" @onclick="LoadDataAsync" disabled="@isLoading">
+                <Icon Name="arrow-path" Size="sm" />
+                <span>@(isLoading ? L("جارٍ التحديث…", "نوێ دەکرێتەوە…") : L("تحديث", "نوێکردنەوە"))</span>
+            </button>
+        </div>
+    </header>
+
+    @if (activeEmbeddedSystem is not null && !string.IsNullOrWhiteSpace(activeEmbeddedUrl))
+    {
+        <section class="hr-card sys-viewer" aria-label="@activeEmbeddedSystem.NameAr">
+            <div class="sys-viewer-bar">
+                <div class="sys-viewer-title">
+                    <span class="sys-icon-box sys-icon-sm">
+                        <Icon Name="@activeEmbeddedSystem.IconName" Size="sm" />
+                    </span>
+                    <div>
+                        <strong>@GetDisplayName(activeEmbeddedSystem)</strong>
+                        <span class="sys-viewer-sub">@activeEmbeddedSystem.Category</span>
+                    </div>
+                </div>
+                <div class="sys-viewer-actions">
+                    <a class="hr-btn hr-btn-secondary hr-btn-sm" href="@activeEmbeddedUrl" target="_blank" rel="noopener noreferrer">
+                        <Icon Name="arrow-top-right-on-square" Size="xs" />
+                        <span>@L("فتح في نافذة مستقلة", "کردنەوە لە پەنجەرەیەکی نوێدا")</span>
+                    </a>
+                    <button type="button" class="hr-btn hr-btn-secondary hr-btn-sm" @onclick="CloseEmbeddedViewer">
+                        @L("إغلاق العارض", "داخستن")
+                    </button>
+                </div>
+            </div>
+            <iframe class="sys-iframe"
+                    src="@activeEmbeddedUrl"
+                    title="@GetDisplayName(activeEmbeddedSystem)"
+                    sandbox="allow-same-origin allow-scripts allow-forms allow-popups"></iframe>
+        </section>
+    }
+
+    @if (isLoading)
+    {
+        <div class="sys-grid" aria-hidden="true">
+            @for (var i = 0; i < 6; i++)
+            {
+                <div class="hr-card sys-card-skel"><DsSkeleton Count="4" /></div>
+            }
+        </div>
+    }
+    else if (loadFailed)
+    {
+        <div class="hr-alert hr-alert-danger" role="alert">
+            <Icon Name="exclamation-triangle" Size="sm" />
+            <div>
+                <strong>@L("تعذّر تحميل قائمة الأنظمة.", "بارکردنی لیستی سیستەمەکان سەرنەکەوت.")</strong>
+                <button type="button" class="hr-btn hr-btn-secondary hr-btn-sm" style="margin-inline-start:var(--s-2);" @onclick="LoadDataAsync">
+                    @L("إعادة المحاولة", "دووبارە هەوڵبدەرەوە")
+                </button>
+            </div>
+        </div>
+    }
+    else if (Systems.Count == 0)
+    {
+        <section class="hr-card sys-empty">
+            <div class="sys-empty-icon" aria-hidden="true">
+                <Icon Name="squares-2x2" Size="lg" />
+            </div>
+            <h2 class="hr-h2">@L("لا توجد أنظمة مضافة حالياً", "لە ئێستادا هیچ سیستەمێک زیاد نەکراوە")</h2>
+            <p class="sys-empty-text">
+                @if (canManage)
+                {
+                    @L("أضف الأنظمة الداخلية أو الخارجية المصغّرة ليتمكن المستخدمون من الدخول إليها من هذه الصفحة.",
+                       "سیستەمە ناوخۆیی یان دەرەکییەکان زیاد بکە بۆ ئەوەی بەکارهێنەران بتوانن لەم پەڕەیەوە بچنە ژوورەوە.")
+                }
+                else
+                {
+                    @L("لم يتم ربط أي أنظمة خارجية متاحة لحسابك بعد.",
+                       "هێشتا هیچ سیستەمێکی دەرەکی بۆ هەژمارەکەت بەردەست نەکراوە.")
+                }
+            </p>
+            @if (canManage)
+            {
+                <button type="button" class="hr-btn hr-btn-primary" @onclick="OpenAddModal">
+                    <Icon Name="plus" Size="sm" />
+                    <span>@L("إضافة أول نظام", "زیادکردنی یەکەم سیستەم")</span>
+                </button>
+            }
+        </section>
+    }
+    else
+    {
+        <div class="sys-toolbar">
+            <div class="sys-search-wrap">
+                <input type="search"
+                       class="hr-input sys-search"
+                       placeholder="@L("ابحث عن نظام أو وصف…", "گەڕان بۆ سیستەم یان وەسف…")"
+                       @bind="searchQuery"
+                       @bind:event="oninput" />
+            </div>
+
+            @if (Categories.Count > 1)
+            {
+                <div class="sys-cat-pills" role="tablist" aria-label="@L("تصفية حسب الفئة", "پاڵاوتن بەپێی پۆل")">
+                    <button type="button"
+                            class="sys-pill @(selectedCategory is null ? "is-active" : null)"
+                            @onclick="() => selectedCategory = null">
+                        @L("الكل", "هەموو")
+                    </button>
+                    @foreach (var cat in Categories)
+                    {
+                        <button type="button"
+                                class="sys-pill @(selectedCategory == cat ? "is-active" : null)"
+                                @onclick="() => selectedCategory = cat">
+                            @cat
+                        </button>
+                    }
+                </div>
+            }
+        </div>
+
+        <div class="sys-grid">
+            @foreach (var item in FilteredSystems)
+            {
+                <article class="hr-card sys-card @(!item.IsActive ? "is-inactive" : null)">
+                    <div class="sys-card-top">
+                        <span class="sys-icon-box">
+                            <Icon Name="@item.IconName" Size="md" />
+                        </span>
+                        <div class="sys-badges">
+                            <span class="sys-cat-badge">@item.Category</span>
+                            @if (!item.IsActive)
+                            {
+                                <span class="sys-state-badge is-off">@L("معطّل", "ناچالاک")</span>
+                            }
+                            else if (item.PassSsoCode)
+                            {
+                                <span class="sys-state-badge is-sso">SSO</span>
+                            }
+                        </div>
+                    </div>
+
+                    <div class="sys-card-body">
+                        <h2 class="sys-card-title">@GetDisplayName(item)</h2>
+                        @if (!string.IsNullOrWhiteSpace(item.Description))
+                        {
+                            <p class="sys-card-desc">@item.Description</p>
+                        }
+                    </div>
+
+                    <div class="sys-card-foot">
+                        <button type="button"
+                                class="hr-btn hr-btn-primary sys-launch-btn"
+                                disabled="@(!item.IsActive)"
+                                @onclick="() => LaunchSystemAsync(item)">
+                            <Icon Name="@(item.LaunchMode == "Iframe" ? "squares-2x2" : "arrow-top-right-on-square")" Size="sm" />
+                            <span>@(item.LaunchMode == "Iframe" ? L("فتح داخل النظام", "کردنەوە لەناو سیستەم") : L("دخول إلى النظام", "چوونە ناو سیستەم"))</span>
+                        </button>
+
+                        @if (canManage)
+                        {
+                            <div class="sys-admin-row">
+                                <button type="button" class="hr-btn hr-btn-secondary hr-btn-sm" @onclick="() => OpenEditModal(item)">
+                                    @L("تعديل", "دەستکاری")
+                                </button>
+                                <button type="button" class="hr-btn hr-btn-secondary hr-btn-sm" @onclick="() => ToggleActiveAsync(item.Id)">
+                                    @(item.IsActive ? L("إيقاف", "وەستاندن") : L("تفعيل", "چالاککردن"))
+                                </button>
+                                <button type="button" class="hr-btn hr-btn-secondary hr-btn-sm sys-btn-remove" @onclick="() => RemoveAsync(item.Id)">
+                                    @L("حذف", "سڕینەوە")
+                                </button>
+                            </div>
+                        }
+                    </div>
+                </article>
+            }
+        </div>
+
+        @if (FilteredSystems.Count == 0)
+        {
+            <div class="hr-card sys-empty">
+                <p class="sys-empty-text">@L("لا توجد أنظمة مطابقة للبحث الحالي.", "هیچ سیستەمێک بۆ گەڕانەکەت نەدۆزرایەوە.")</p>
+            </div>
+        }
+    }
+</div>
+
+@if (showModal && canManage)
+{
+    <div class="sys-modal-backdrop" @onclick="CloseModal">
+        <div class="hr-card sys-modal" role="dialog" aria-modal="true" aria-labelledby="sys-modal-title" @onclick:stopPropagation="true">
+            <div class="sys-modal-head">
+                <h2 id="sys-modal-title" class="hr-h2">
+                    @(string.IsNullOrWhiteSpace(editModel.Id) ? L("إضافة نظام متصل", "زیادکردنی سیستەمی بەستراو") : L("تعديل بيانات النظام", "دەستکاریکردنی سیستەم"))
+                </h2>
+                <button type="button" class="hr-btn hr-btn-secondary hr-btn-sm" @onclick="CloseModal">@L("إغلاق", "داخستن")</button>
+            </div>
+
+            <div class="sys-modal-body">
+                @if (!string.IsNullOrWhiteSpace(generatedSecretNotice))
+                {
+                    <div class="hr-alert hr-alert-info">
+                        <div>
+                            <strong>@L("بيانات ربط SSO (تُعرض مرة واحدة):", "زانیارییەکانی بەستنەوەی SSO:")</strong>
+                            <div class="sys-secret-box">
+                                <div><code>ClientId: @lastSavedClientId</code></div>
+                                <div><code>ClientSecret: @generatedSecretNotice</code></div>
+                            </div>
+                        </div>
+                    </div>
+                }
+
+                <div class="sys-form-grid">
+                    <div class="sys-field">
+                        <label class="hr-field-label" for="sys-name">@L("اسم النظام (عربي)", "ناوی سیستەم (عەرەبی)")</label>
+                        <input id="sys-name" type="text" class="hr-input" @bind="editModel.NameAr" maxlength="80" />
+                    </div>
+                    <div class="sys-field">
+                        <label class="hr-field-label" for="sys-cat">@L("الفئة", "پۆل")</label>
+                        <input id="sys-cat" type="text" class="hr-input" @bind="editModel.Category" maxlength="40" placeholder="إدارية / مالية / خدمية" />
+                    </div>
+                </div>
+
+                <div class="sys-field">
+                    <label class="hr-field-label" for="sys-url">@L("رابط النظام (https:// أو مسار داخلي /)", "بەستەری سیستەم")</label>
+                    <input id="sys-url" type="url" class="hr-input" @bind="editModel.LaunchUrl" placeholder="https://portal.example.internal" dir="ltr" />
+                </div>
+
+                <div class="sys-field">
+                    <label class="hr-field-label" for="sys-desc">@L("وصف مختصر", "وەسفی کورت")</label>
+                    <textarea id="sys-desc" class="hr-input" rows="2" @bind="editModel.Description" maxlength="200"></textarea>
+                </div>
+
+                <div class="sys-form-grid">
+                    <div class="sys-field">
+                        <label class="hr-field-label" for="sys-mode">@L("طريقة الفتح", "شێوازی کردنەوە")</label>
+                        <select id="sys-mode" class="hr-input" @bind="editModel.LaunchMode">
+                            <option value="NewTab">@L("فتح في نافذة جديدة (موصى به للروابط الخارجية)", "کردنەوە لە پەنجەرەیەکی نوێدا")</option>
+                            <option value="Iframe">@L("تضمين داخل النظام (للمسارات الداخلية فقط)", "لەناو سیستەم (Iframe)")</option>
+                        </select>
+                    </div>
+                    <div class="sys-field">
+                        <label class="hr-field-label" for="sys-icon">@L("الأيقونة", "ئایکۆن")</label>
+                        <select id="sys-icon" class="hr-input" @bind="editModel.IconName">
+                            <option value="squares-2x2">شبكة تطبيقات</option>
+                            <option value="building-office-2">مؤسسة / مبنى</option>
+                            <option value="banknotes">مالية / رواتب</option>
+                            <option value="document-text">مستندات / أرشيف</option>
+                            <option value="briefcase">إدارة / أعمال</option>
+                            <option value="shield-check">أمان / تدقيق</option>
+                            <option value="sparkles">خدمات ذكية</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="sys-field">
+                    <label class="hr-field-label" for="sys-roles">@L("الأدوار المسموح لها (اتركه فارغاً للجميع)", "ڕۆڵە ڕێپێدراوەکان (بەتاڵ = هەمووان)")</label>
+                    <input id="sys-roles" type="text" class="hr-input" @bind="rolesText" placeholder="Admin, HRManager, Employee" dir="ltr" />
+                </div>
+
+                <label class="sys-checkbox">
+                    <input type="checkbox" @bind="editModel.PassSsoCode" />
+                    <span>@L("تفعيل الدخول الموحّد (إرفاق sso_code لمرة واحدة مع الرابط)", "چالاککردنی چوونەژوورەوەی یەکگرتوو (sso_code)")</span>
+                </label>
+
+                <label class="sys-checkbox">
+                    <input type="checkbox" @bind="editModel.IsActive" />
+                    <span>@L("النظام مفعّل ومتاح للمستخدمين", "سیستەم چالاکە و بەردەستە")</span>
+                </label>
+            </div>
+
+            <div class="sys-modal-foot">
+                <button type="button" class="hr-btn hr-btn-secondary" @onclick="CloseModal">@L("إلغاء", "پاشگەزبوونەوە")</button>
+                <button type="button" class="hr-btn hr-btn-primary" disabled="@isSaving" @onclick="SaveAsync">
+                    @(isSaving ? L("جارٍ الحفظ…", "پاشەکەوت دەکرێت…") : L("حفظ النظام", "پاشەکەوتکردن"))
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private bool isLoading = true;
+    private bool loadFailed;
+    private bool canManage;
+    private System.Security.Claims.ClaimsPrincipal? currentUser;
+
+    private List<ConnectedSystemItem> Systems = [];
+    private string searchQuery = string.Empty;
+    private string? selectedCategory;
+
+    private ConnectedSystemItem? activeEmbeddedSystem;
+    private string? activeEmbeddedUrl;
+
+    // Admin modal
+    private bool showModal;
+    private bool isSaving;
+    private ConnectedSystemItem editModel = new();
+    private string rolesText = string.Empty;
+    private string? generatedSecretNotice;
+    private string? lastSavedClientId;
+
+    private IReadOnlyList<string> Categories => Systems
+        .Select(s => s.Category)
+        .Where(c => !string.IsNullOrWhiteSpace(c))
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .ToList();
+
+    private IReadOnlyList<ConnectedSystemItem> FilteredSystems => Systems
+        .Where(s =>
+            (selectedCategory is null || string.Equals(s.Category, selectedCategory, StringComparison.OrdinalIgnoreCase)) &&
+            (string.IsNullOrWhiteSpace(searchQuery) ||
+             s.NameAr.Contains(searchQuery, StringComparison.OrdinalIgnoreCase) ||
+             (s.NameKu?.Contains(searchQuery, StringComparison.OrdinalIgnoreCase) ?? false) ||
+             (s.Description?.Contains(searchQuery, StringComparison.OrdinalIgnoreCase) ?? false) ||
+             s.Category.Contains(searchQuery, StringComparison.OrdinalIgnoreCase)))
+        .ToList();
+
+    private string L(string ar, string ku) => Lang.IsKurdish ? ku : ar;
+
+    private string GetDisplayName(ConnectedSystemItem item) =>
+        Lang.IsKurdish && !string.IsNullOrWhiteSpace(item.NameKu) ? item.NameKu! : item.NameAr;
+
+    protected override async Task OnInitializedAsync()
+    {
+        currentUser = (await AuthStateProvider.GetAuthenticationStateAsync()).User;
+        canManage = PermissionResolver.IsAdmin(currentUser) || currentUser.IsInRole("HRManager");
+        Lang.OnLanguageChanged += HandleLanguageChanged;
+
+        await LoadDataAsync();
+    }
+
+    private async Task LoadDataAsync()
+    {
+        isLoading = true;
+        loadFailed = false;
+        try
+        {
+            if (currentUser is null)
+            {
+                Systems = [];
+                return;
+            }
+
+            Systems = canManage
+                ? (await SystemsService.GetAllAsync()).ToList()
+                : (await SystemsService.GetVisibleForUserAsync(currentUser)).ToList();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Failed to load connected systems.");
+            loadFailed = true;
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task LaunchSystemAsync(ConnectedSystemItem item)
+    {
+        if (currentUser is null || !item.IsActive) return;
+
+        var url = SystemsService.BuildLaunchUrl(item, currentUser);
+        var empId = currentUser.FindFirst("employee_id")?.Value ?? currentUser.Identity?.Name ?? "User";
+        try
+        {
+            await AuditLogger.LogAsync(
+                "SYSTEM_MINIAPP_LAUNCH",
+                empId,
+                null,
+                true,
+                currentUser,
+                null,
+                null,
+                $"Launched connected system '{item.Key}' ({item.NameAr}).");
+        }
+        catch { }
+
+        if (string.Equals(item.LaunchMode, "Iframe", StringComparison.OrdinalIgnoreCase))
+        {
+            activeEmbeddedSystem = item;
+            activeEmbeddedUrl = url;
+        }
+        else
+        {
+            await JSRuntime.InvokeVoidAsync("open", url, "_blank", "noopener,noreferrer");
+        }
+    }
+
+    private void CloseEmbeddedViewer()
+    {
+        activeEmbeddedSystem = null;
+        activeEmbeddedUrl = null;
+    }
+
+    private void OpenAddModal()
+    {
+        editModel = new ConnectedSystemItem
+        {
+            Id = string.Empty,
+            Category = "إدارية",
+            LaunchMode = "NewTab",
+            IconName = "squares-2x2",
+            IsActive = true
+        };
+        rolesText = string.Empty;
+        generatedSecretNotice = null;
+        lastSavedClientId = null;
+        showModal = true;
+    }
+
+    private void OpenEditModal(ConnectedSystemItem item)
+    {
+        editModel = new ConnectedSystemItem
+        {
+            Id = item.Id,
+            Key = item.Key,
+            NameAr = item.NameAr,
+            NameKu = item.NameKu,
+            Description = item.Description,
+            Category = item.Category,
+            LaunchUrl = item.LaunchUrl,
+            LaunchMode = item.LaunchMode,
+            IconName = item.IconName,
+            PassSsoCode = item.PassSsoCode,
+            IsActive = item.IsActive,
+            DisplayOrder = item.DisplayOrder
+        };
+        rolesText = string.Join(", ", item.AllowedRoles);
+        generatedSecretNotice = null;
+        lastSavedClientId = item.ClientId;
+        showModal = true;
+    }
+
+    private void CloseModal() => showModal = false;
+
+    private async Task SaveAsync()
+    {
+        if (isSaving) return;
+        if (string.IsNullOrWhiteSpace(editModel.NameAr) || !SystemsService.IsValidLaunchUrl(editModel.LaunchUrl))
+        {
+            Toast.Danger(L("يرجى إدخال اسم النظام ورابط صحيح يبدأ بـ https:// أو /.", "تکایە ناوی سیستەم و بەستەری دروست بنووسە."));
+            return;
+        }
+
+        isSaving = true;
+        try
+        {
+            editModel.AllowedRoles = rolesText
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .ToList();
+
+            var result = await SystemsService.SaveAsync(editModel);
+            lastSavedClientId = result.Item.ClientId;
+            generatedSecretNotice = result.GeneratedClientSecret;
+
+            Toast.Success(L("تم حفظ النظام بنجاح.", "سیستەم بە سەرکەوتوویی پاشەکەوت کرا."));
+            await LoadDataAsync();
+
+            if (string.IsNullOrWhiteSpace(generatedSecretNotice))
+            {
+                showModal = false;
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Failed to save connected system.");
+            Toast.Danger(L("تعذّر حفظ بيانات النظام.", "پاشەکەوتکردن سەرنەکەوت."));
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+
+    private async Task ToggleActiveAsync(string id)
+    {
+        if (!canManage) return;
+        await SystemsService.ToggleActiveAsync(id);
+        await LoadDataAsync();
+    }
+
+    private async Task RemoveAsync(string id)
+    {
+        if (!canManage) return;
+        await SystemsService.RemoveAsync(id);
+        Toast.Success(L("تم حذف النظام.", "سیستەم سڕایەوە."));
+        await LoadDataAsync();
+    }
+
+    private void HandleLanguageChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Lang.OnLanguageChanged -= HandleLanguageChanged;
+    }
+}

@@ -1,0 +1,710 @@
+@page "/honor-board"
+@rendermode InteractiveServer
+@using API.HR.Node.Data
+@using API.HR.Node.Security
+@using API.HR.Node.Services.HonorBoard
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.EntityFrameworkCore
+@attribute [Authorize]
+
+@inject IHonorBoardService HonorBoardService
+@inject IServiceScopeFactory ScopeFactory
+@inject AuthenticationStateProvider AuthStateProvider
+@inject API.HR.Node.Services.DesignSystem.IToastService Toast
+@inject API.HR.Node.Services.Localization.ILanguageService Lang
+@inject ILogger<HonorBoardPage> Logger
+@implements IDisposable
+
+<PageTitle>@L("لوحة الشرف | الموظف ٣٦٠°", "تەختەی شانازی | الموظف ٣٦٠°")</PageTitle>
+
+<div class="hb">
+    @* ==================== CEREMONIAL HERO STAGE ==================== *@
+    <section class="hb-hero">
+        <div class="hb-hero-ambient" aria-hidden="true"></div>
+        <div class="hb-hero-laurel" aria-hidden="true">
+            <svg viewBox="0 0 120 120" fill="none">
+                <path d="M60 16C42 26 30 44 30 66c0 16 9 30 22 38M60 16c18 10 30 28 30 50 0 16-9 30-22 38"
+                      stroke="currentColor" stroke-width="2" stroke-linecap="round" opacity="0.28" />
+                <path d="M32 52c-6-4-11-3-14 2 5 4 11 4 14-2ZM34 72c-7-2-11 0-13 6 6 2 11 0 13-6ZM42 90c-6 0-10 3-10 9 6 0 10-3 10-9ZM88 52c6-4 11-3 14 2-5 4-11 4-14-2ZM86 72c7-2 11 0 13 6-6 2-11 0-13-6ZM78 90c6 0 10 3 10 9-6 0-10-3-10-9Z"
+                      fill="currentColor" opacity="0.22" />
+                <circle cx="60" cy="56" r="14" stroke="currentColor" stroke-width="1.8" opacity="0.32" />
+                <path d="M60 46l3.1 6.3 6.9 1-5 4.9 1.2 6.9-6.2-3.3-6.2 3.3 1.2-6.9-5-4.9 6.9-1L60 46Z"
+                      fill="currentColor" opacity="0.35" />
+            </svg>
+        </div>
+
+        <div class="hb-hero-content">
+            <div class="hb-hero-titles">
+                <h1 class="hb-hero-title hr-balance">@L("لوحة الشرف والتميز", "تەختەی شانازی و نایابی")</h1>
+                <p class="hb-hero-sub">
+                    @L("منصة تقدير واحتفاء بالكوادر المتميزة التي تركت بصمة مهنية مضيئة في مسيرة المؤسسة.",
+                       "پلاتفۆرمی ڕێزلێنان لە کارمەندە نایابەکان کە شوێنپەنجەی پیشەیی گەشیان لە دامەزراوەکەدا بەجێهێشتووە.")
+                </p>
+            </div>
+
+            <div class="hb-hero-actions">
+                @if (Entries.Count > 0)
+                {
+                    <div class="hb-stat-chip">
+                        <span class="hb-stat-dot" aria-hidden="true"></span>
+                        <strong class="hr-num">@FilteredEntries.Count</strong>
+                        <span>@L("مكرّم في اللوحة", "ڕێزلێنراو")</span>
+                    </div>
+                }
+
+                @if (canManage)
+                {
+                    <button type="button" class="hb-btn-gold" @onclick="OpenAddDialogAsync">
+                        <Icon Name="plus" Size="sm" />
+                        <span>@L("إضافة إلى لوحة الشرف", "زیادکردن بۆ تەختەی شانازی")</span>
+                    </button>
+                }
+
+                <button type="button" class="hb-btn-ghost" @onclick="LoadDataAsync" disabled="@isLoading" aria-label="@L("تحديث", "نوێکردنەوە")">
+                    <Icon Name="arrow-path" Size="sm" />
+                    <span>@(isLoading ? L("جارٍ التحديث…", "نوێ دەکرێتەوە…") : L("تحديث", "نوێکردنەوە"))</span>
+                </button>
+            </div>
+        </div>
+    </section>
+
+    @if (isLoading)
+    {
+        <div class="hb-grid" aria-hidden="true">
+            @for (var i = 0; i < 6; i++)
+            {
+                <div class="hr-card hb-card-skel"><DsSkeleton Count="4" /></div>
+            }
+        </div>
+    }
+    else if (loadFailed)
+    {
+        <div class="hr-alert hr-alert-danger" role="alert">
+            <Icon Name="exclamation-triangle" Size="sm" />
+            <div>
+                <strong>@L("تعذّر تحميل لوحة الشرف.", "بارکردنی تەختەی شانازی سەرنەکەوت.")</strong>
+                <button type="button" class="hr-btn hr-btn-secondary hr-btn-sm" style="margin-inline-start:var(--s-2);" @onclick="LoadDataAsync">
+                    @L("إعادة المحاولة", "دووبارە هەوڵبدەرەوە")
+                </button>
+            </div>
+        </div>
+    }
+    else if (Entries.Count == 0)
+    {
+        <section class="hr-card hb-empty">
+            <div class="hb-empty-crest" aria-hidden="true">
+                <svg viewBox="0 0 80 80" fill="none">
+                    <circle cx="40" cy="40" r="34" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 4" opacity="0.45" />
+                    <path d="M40 20l5.4 11 12.1 1.8-8.7 8.5 2.1 12-10.9-5.7-10.9 5.7 2.1-12-8.7-8.5 12.1-1.8L40 20Z"
+                          stroke="currentColor" stroke-width="2" fill="currentColor" fill-opacity="0.14" stroke-linejoin="round" />
+                </svg>
+            </div>
+            <h2 class="hr-h2">@L("منصة التكريم بانتظار أبطالها", "تەختەی شانازی لە چاوەڕوانی نایابەکاندایە")</h2>
+            <p class="hb-empty-text">
+                @if (canManage)
+                {
+                    @L("أضف الموظفين المتميزين لتظهر صورهم وأسماؤهم وتكريمهم لجميع منتسبي المؤسسة.",
+                       "کارمەندە نایابەکان زیاد بکە بۆ ئەوەی وێنە و ناو و ڕێزلێنانەکانیان بۆ هەموو کارمەندان دەربکەوێت.")
+                }
+                else
+                {
+                    @L("لم يتم نشر قائمة المكرمين لهذه الفترة بعد، ترقبوا تكريم الكوادر المتميزة قريباً.",
+                       "هێشتا لیستی ڕێزلێنراوانی ئەم قۆناغە بڵاونەکراوەتەوە.")
+                }
+            </p>
+            @if (canManage)
+            {
+                <button type="button" class="hr-btn hr-btn-primary" @onclick="OpenAddDialogAsync">
+                    <Icon Name="plus" Size="sm" />
+                    <span>@L("إضافة أول مكرّم", "زیادکردنی یەکەم ڕێزلێنراو")</span>
+                </button>
+            }
+        </section>
+    }
+    else
+    {
+        <div class="hb-toolbar">
+            <div class="hb-search-wrap">
+                <input type="search"
+                       class="hr-input hb-search"
+                       placeholder="@L("ابحث بالاسم، اللقب التكريمي، أو التشكيل…", "گەڕان بە ناو، نازناوی ڕێزلێنان، یان پێکهاتە…")"
+                       @bind="searchQuery"
+                       @bind:event="oninput" />
+            </div>
+
+            @if (Periods.Count > 1)
+            {
+                <div class="hb-period-pills" role="tablist" aria-label="@L("تصفية حسب الفترة", "پاڵاوتن بەپێی قۆناغ")">
+                    <button type="button"
+                            class="hb-pill @(selectedPeriod is null ? "is-active" : null)"
+                            @onclick="() => selectedPeriod = null">
+                        @L("الكل", "هەموو")
+                    </button>
+                    @foreach (var p in Periods)
+                    {
+                        <button type="button"
+                                class="hb-pill @(selectedPeriod == p ? "is-active" : null)"
+                                @onclick="() => selectedPeriod = p">
+                            @p
+                        </button>
+                    }
+                </div>
+            }
+        </div>
+
+        @if (FeaturedEntries.Count > 0)
+        {
+            <section class="hb-featured-section" aria-label="@L("نجوم التميز", "ئەستێرەکانی نایابی")">
+                <div class="hb-section-bar">
+                    <h2 class="hr-h2">@L("صدارة التميز", "لووتکەی نایابی")</h2>
+                    <span class="hb-section-line" aria-hidden="true"></span>
+                </div>
+
+                <div class="hb-featured-grid">
+                    @for (var idx = 0; idx < FeaturedEntries.Count; idx++)
+                    {
+                        var item = FeaturedEntries[idx];
+                        <article class="hr-card hb-card hb-card-featured"
+                                 style="@($"--i:{idx}")"
+                                 tabindex="0"
+                                 role="button"
+                                 aria-label="@($"{item.EmployeeName} - {item.HonorTitle}")"
+                                 @onclick="() => OpenSpotlight(item)"
+                                 @onkeydown="e => HandleCardKeyDown(e, item)">
+
+                            <div class="hb-card-ribbon">
+                                <svg class="hb-star-svg" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                                    <path d="M10 1.8l2.4 4.9 5.4.8-3.9 3.8.9 5.4L10 14.1l-4.8 2.6.9-5.4L2.2 7.5l5.4-.8L10 1.8z" />
+                                </svg>
+                                <span>@item.HonorTitle</span>
+                            </div>
+
+                            <div class="hb-medallion hb-medallion-lg">
+                                <div class="hb-halo-ring" aria-hidden="true"></div>
+                                <div class="hb-portrait-inner">
+                                    @if (!failedPhotoIds.Contains(item.EmployeeId))
+                                    {
+                                        <img class="hb-portrait"
+                                             src="@($"/api/honor-board/photo/{Uri.EscapeDataString(item.EmployeeId)}")"
+                                             alt="@item.EmployeeName"
+                                             loading="lazy"
+                                             @onerror="() => MarkPhotoMissing(item.EmployeeId)" />
+                                    }
+                                    else
+                                    {
+                                        <div class="hb-avatar-fallback" aria-hidden="true">@GetInitials(item.EmployeeName)</div>
+                                    }
+                                </div>
+                                <svg class="hb-laurel-arc" viewBox="0 0 140 44" fill="none" aria-hidden="true">
+                                    <path d="M22 10c10 16 28 26 48 26s38-10 48-26" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+                                    <circle cx="70" cy="36" r="4" fill="currentColor" />
+                                </svg>
+                            </div>
+
+                            <div class="hb-card-body">
+                                <h3 class="hb-name hb-name-lg">@item.EmployeeName</h3>
+                                @if (!string.IsNullOrWhiteSpace(item.JobTitleName) || !string.IsNullOrWhiteSpace(item.FormationName))
+                                {
+                                    <p class="hb-role">
+                                        @string.Join(" · ", new[] { item.JobTitleName, item.FormationName }.Where(s => !string.IsNullOrWhiteSpace(s)))
+                                    </p>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(item.Citation))
+                                {
+                                    <p class="hb-citation">«@item.Citation»</p>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(item.PeriodLabel))
+                                {
+                                    <span class="hb-period-tag">@item.PeriodLabel</span>
+                                }
+                            </div>
+
+                            @if (canManage)
+                            {
+                                <div class="hb-card-admin" @onclick:stopPropagation="true">
+                                    <button type="button" class="hr-btn hr-btn-secondary hr-btn-sm"
+                                            @onclick="() => ToggleFeaturedAsync(item.Id)">
+                                        @L("إلغاء التثبيت", "لابردن")
+                                    </button>
+                                    <button type="button" class="hr-btn hr-btn-secondary hr-btn-sm hb-btn-remove"
+                                            @onclick="() => RemoveEntryAsync(item.Id)">
+                                        @L("حذف", "سڕینەوە")
+                                    </button>
+                                </div>
+                            }
+                        </article>
+                    }
+                </div>
+            </section>
+        }
+
+        @if (StandardEntries.Count > 0)
+        {
+            <section class="hb-wall-section" aria-label="@L("قائمة المكرمين", "لیستی ڕێزلێنراوان")">
+                @if (FeaturedEntries.Count > 0)
+                {
+                    <div class="hb-section-bar">
+                        <h2 class="hr-h2">@L("سجل المكرمين", "تۆماری ڕێزلێنراوان")</h2>
+                        <span class="hb-section-line" aria-hidden="true"></span>
+                    </div>
+                }
+
+                <div class="hb-grid">
+                    @for (var idx = 0; idx < StandardEntries.Count; idx++)
+                    {
+                        var item = StandardEntries[idx];
+                        <article class="hr-card hb-card"
+                                 style="@($"--i:{idx + FeaturedEntries.Count}")"
+                                 tabindex="0"
+                                 role="button"
+                                 aria-label="@($"{item.EmployeeName} - {item.HonorTitle}")"
+                                 @onclick="() => OpenSpotlight(item)"
+                                 @onkeydown="e => HandleCardKeyDown(e, item)">
+
+                            <div class="hb-medallion">
+                                <div class="hb-portrait-inner">
+                                    @if (!failedPhotoIds.Contains(item.EmployeeId))
+                                    {
+                                        <img class="hb-portrait"
+                                             src="@($"/api/honor-board/photo/{Uri.EscapeDataString(item.EmployeeId)}")"
+                                             alt="@item.EmployeeName"
+                                             loading="lazy"
+                                             @onerror="() => MarkPhotoMissing(item.EmployeeId)" />
+                                    }
+                                    else
+                                    {
+                                        <div class="hb-avatar-fallback" aria-hidden="true">@GetInitials(item.EmployeeName)</div>
+                                    }
+                                </div>
+                            </div>
+
+                            <div class="hb-card-body">
+                                <span class="hb-honor-badge">@item.HonorTitle</span>
+                                <h3 class="hb-name">@item.EmployeeName</h3>
+                                @if (!string.IsNullOrWhiteSpace(item.JobTitleName) || !string.IsNullOrWhiteSpace(item.FormationName))
+                                {
+                                    <p class="hb-role">
+                                        @string.Join(" · ", new[] { item.JobTitleName, item.FormationName }.Where(s => !string.IsNullOrWhiteSpace(s)))
+                                    </p>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(item.Citation))
+                                {
+                                    <p class="hb-citation">«@item.Citation»</p>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(item.PeriodLabel))
+                                {
+                                    <span class="hb-period-tag">@item.PeriodLabel</span>
+                                }
+                            </div>
+
+                            @if (canManage)
+                            {
+                                <div class="hb-card-admin" @onclick:stopPropagation="true">
+                                    <button type="button" class="hr-btn hr-btn-secondary hr-btn-sm"
+                                            @onclick="() => ToggleFeaturedAsync(item.Id)">
+                                        @L("تثبيت في الصدارة", "پێشخستن")
+                                    </button>
+                                    <button type="button" class="hr-btn hr-btn-secondary hr-btn-sm hb-btn-remove"
+                                            @onclick="() => RemoveEntryAsync(item.Id)">
+                                        @L("حذف", "سڕینەوە")
+                                    </button>
+                                </div>
+                            }
+                        </article>
+                    }
+                </div>
+            </section>
+        }
+
+        @if (FilteredEntries.Count == 0)
+        {
+            <div class="hr-card hb-empty">
+                <p class="hb-empty-text">@L("لا توجد نتائج مطابقة للبحث الحالي.", "هیچ ئەنجامێک بۆ گەڕانەکەت نەدۆزرایەوە.")</p>
+            </div>
+        }
+    }
+</div>
+
+@* ==================== SPOTLIGHT TRIBUTE MODAL ==================== *@
+@if (spotlightItem is not null)
+{
+    <div class="hb-modal-backdrop" @onclick="CloseSpotlight">
+        <div class="hr-card hb-tribute-modal" role="dialog" aria-modal="true" aria-labelledby="hb-tribute-name" @onclick:stopPropagation="true">
+            <div class="hb-card-ribbon">
+                <svg class="hb-star-svg" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                    <path d="M10 1.8l2.4 4.9 5.4.8-3.9 3.8.9 5.4L10 14.1l-4.8 2.6.9-5.4L2.2 7.5l5.4-.8L10 1.8z" />
+                </svg>
+                <span>@spotlightItem.HonorTitle</span>
+            </div>
+
+            <div class="hb-medallion hb-medallion-lg">
+                <div class="hb-halo-ring" aria-hidden="true"></div>
+                <div class="hb-portrait-inner">
+                    @if (!failedPhotoIds.Contains(spotlightItem.EmployeeId))
+                    {
+                        <img class="hb-portrait"
+                             src="@($"/api/honor-board/photo/{Uri.EscapeDataString(spotlightItem.EmployeeId)}")"
+                             alt="@spotlightItem.EmployeeName" />
+                    }
+                    else
+                    {
+                        <div class="hb-avatar-fallback" aria-hidden="true">@GetInitials(spotlightItem.EmployeeName)</div>
+                    }
+                </div>
+            </div>
+
+            <h2 id="hb-tribute-name" class="hb-name hb-name-lg">@spotlightItem.EmployeeName</h2>
+            @if (!string.IsNullOrWhiteSpace(spotlightItem.JobTitleName) || !string.IsNullOrWhiteSpace(spotlightItem.FormationName))
+            {
+                <p class="hb-role">
+                    @string.Join(" · ", new[] { spotlightItem.JobTitleName, spotlightItem.FormationName }.Where(s => !string.IsNullOrWhiteSpace(s)))
+                </p>
+            }
+            @if (!string.IsNullOrWhiteSpace(spotlightItem.Citation))
+            {
+                <p class="hb-tribute-quote">«@spotlightItem.Citation»</p>
+            }
+            @if (!string.IsNullOrWhiteSpace(spotlightItem.PeriodLabel))
+            {
+                <span class="hb-period-tag">@spotlightItem.PeriodLabel</span>
+            }
+
+            <button type="button" class="hr-btn hr-btn-secondary" @onclick="CloseSpotlight">@L("إغلاق", "داخستن")</button>
+        </div>
+    </div>
+}
+
+@* ==================== ADMIN ADD MODAL ==================== *@
+@if (showAddModal && canManage)
+{
+    <div class="hb-modal-backdrop" @onclick="CloseAddDialog">
+        <div class="hr-card hb-modal" role="dialog" aria-modal="true" aria-labelledby="hb-modal-title" @onclick:stopPropagation="true">
+            <div class="hb-modal-head">
+                <h2 id="hb-modal-title" class="hr-h2">@L("إضافة موظف إلى لوحة الشرف", "زیادکردنی کارمەند بۆ تەختەی شانازی")</h2>
+                <button type="button" class="hr-btn hr-btn-secondary hr-btn-sm" @onclick="CloseAddDialog">@L("إغلاق", "داخستن")</button>
+            </div>
+
+            <div class="hb-modal-body">
+                <div class="hb-field">
+                    <label class="hr-field-label" for="hb-emp-search">@L("البحث عن الموظف (الاسم أو الرقم الوظيفي)", "گەڕان بۆ کارمەند (ناو یان ژمارەی وەزیفی)")</label>
+                    <input id="hb-emp-search"
+                           type="search"
+                           class="hr-input"
+                           placeholder="@L("اكتب اسم الموظف…", "ناوی کارمەند بنووسە…")"
+                           value="@employeeSearchTerm"
+                           @oninput="OnEmployeeSearchInputAsync" />
+
+                    @if (selectedCandidate is not null)
+                    {
+                        <div class="hb-selected-emp">
+                            <span><strong>@selectedCandidate.Name</strong> (@selectedCandidate.EmployeeId)</span>
+                            <button type="button" class="hr-btn hr-btn-secondary hr-btn-sm" @onclick="() => selectedCandidate = null">@L("تغيير", "گۆڕین")</button>
+                        </div>
+                    }
+                    else if (candidateResults.Count > 0)
+                    {
+                        <div class="hb-candidate-list" role="listbox">
+                            @foreach (var emp in candidateResults)
+                            {
+                                <button type="button" class="hb-candidate-item" @onclick="() => selectedCandidate = emp">
+                                    <span class="hb-candidate-name">@emp.Name</span>
+                                    <span class="hb-candidate-meta">@emp.EmployeeId · @(emp.FormationName ?? "—")</span>
+                                </button>
+                            }
+                        </div>
+                    }
+                </div>
+
+                <div class="hb-field">
+                    <label class="hr-field-label" for="hb-title">@L("عنوان التكريم", "نازناوی ڕێزلێنان")</label>
+                    <input id="hb-title" type="text" class="hr-input" @bind="newHonorTitle" maxlength="80" />
+                    <div class="hb-presets">
+                        @foreach (var preset in new[] { "موظف الشهر", "التميز الوظيفي", "الأداء القيادي", "العطاء المؤسسي" })
+                        {
+                            <button type="button" class="hb-preset-btn" @onclick="() => newHonorTitle = preset">@preset</button>
+                        }
+                    </div>
+                </div>
+
+                <div class="hb-field">
+                    <label class="hr-field-label" for="hb-period">@L("الفترة / السنة", "قۆناغ / ساڵ")</label>
+                    <input id="hb-period" type="text" class="hr-input" @bind="newPeriodLabel" placeholder="@DateTime.Now.Year" maxlength="40" />
+                </div>
+
+                <div class="hb-field">
+                    <label class="hr-field-label" for="hb-citation">@L("سبب التكريم أو كلمة التقدير (اختياري)", "هۆکاری ڕێزلێنان (ئارەزوومەندانە)")</label>
+                    <textarea id="hb-citation" class="hr-input" rows="2" @bind="newCitation" maxlength="220"></textarea>
+                </div>
+
+                <label class="hb-checkbox">
+                    <input type="checkbox" @bind="newIsFeatured" />
+                    <span>@L("عرض في قسم الصدارة المميز (نجوم التميز)", "پیشاندان لە بەشی سەرەکی (ئەستێرەکانی نایابی)")</span>
+                </label>
+            </div>
+
+            <div class="hb-modal-foot">
+                <button type="button" class="hr-btn hr-btn-secondary" @onclick="CloseAddDialog">@L("إلغاء", "پاشگەزبوونەوە")</button>
+                <button type="button" class="hr-btn hr-btn-primary" disabled="@(selectedCandidate is null || isSaving)" @onclick="SaveEntryAsync">
+                    @(isSaving ? L("جارٍ الحفظ…", "پاشەکەوت دەکرێت…") : L("نشر في لوحة الشرف", "بڵاوکردنەوە لە تەختەی شانازی"))
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private sealed record HonorCardVm(
+        string Id,
+        string EmployeeId,
+        string EmployeeName,
+        string? JobTitleName,
+        string? FormationName,
+        string HonorTitle,
+        string PeriodLabel,
+        string? Citation,
+        bool IsFeatured);
+
+    private sealed record EmployeeCandidate(string EmployeeId, string Name, string? FormationName);
+
+    private bool isLoading = true;
+    private bool loadFailed;
+    private bool canManage;
+    private string? currentUserName;
+
+    private List<HonorCardVm> Entries = [];
+    private HashSet<string> failedPhotoIds = new(StringComparer.OrdinalIgnoreCase);
+    private string searchQuery = string.Empty;
+    private string? selectedPeriod;
+    private HonorCardVm? spotlightItem;
+
+    // Admin modal state
+    private bool showAddModal;
+    private bool isSaving;
+    private string employeeSearchTerm = string.Empty;
+    private List<EmployeeCandidate> candidateResults = [];
+    private EmployeeCandidate? selectedCandidate;
+    private string newHonorTitle = "التميز الوظيفي";
+    private string newPeriodLabel = DateTime.Now.Year.ToString();
+    private string? newCitation;
+    private bool newIsFeatured;
+
+    private IReadOnlyList<string> Periods => Entries
+        .Select(e => e.PeriodLabel)
+        .Where(p => !string.IsNullOrWhiteSpace(p))
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .ToList();
+
+    private IReadOnlyList<HonorCardVm> FilteredEntries => Entries
+        .Where(e =>
+            (selectedPeriod is null || string.Equals(e.PeriodLabel, selectedPeriod, StringComparison.OrdinalIgnoreCase)) &&
+            (string.IsNullOrWhiteSpace(searchQuery) ||
+             e.EmployeeName.Contains(searchQuery, StringComparison.OrdinalIgnoreCase) ||
+             e.HonorTitle.Contains(searchQuery, StringComparison.OrdinalIgnoreCase) ||
+             (e.FormationName?.Contains(searchQuery, StringComparison.OrdinalIgnoreCase) ?? false) ||
+             (e.JobTitleName?.Contains(searchQuery, StringComparison.OrdinalIgnoreCase) ?? false)))
+        .ToList();
+
+    private IReadOnlyList<HonorCardVm> FeaturedEntries => FilteredEntries.Where(e => e.IsFeatured).ToList();
+    private IReadOnlyList<HonorCardVm> StandardEntries => FilteredEntries.Where(e => !e.IsFeatured).ToList();
+
+    private string L(string ar, string ku) => Lang.IsKurdish ? ku : ar;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await AuthStateProvider.GetAuthenticationStateAsync()).User;
+        canManage = PermissionResolver.IsAdmin(user) || user.IsInRole("HRManager");
+        currentUserName = user.Identity?.Name;
+        Lang.OnLanguageChanged += HandleLanguageChanged;
+
+        await LoadDataAsync();
+    }
+
+    private async Task LoadDataAsync()
+    {
+        isLoading = true;
+        loadFailed = false;
+        failedPhotoIds.Clear();
+
+        try
+        {
+            var rawEntries = await HonorBoardService.GetAllAsync();
+            if (rawEntries.Count == 0)
+            {
+                Entries = [];
+                return;
+            }
+
+            var empIds = rawEntries.Select(e => e.EmployeeId).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            using var scope = ScopeFactory.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+
+            var employees = await db.Employees
+                .AsNoTracking()
+                .Where(e => !e.IsArchived && empIds.Contains(e.EmployeeID))
+                .Select(e => new
+                {
+                    e.EmployeeID,
+                    e.Name,
+                    JobTitleName = e.JobTitle != null ? e.JobTitle.Name : null,
+                    FormationName = e.Formation != null ? e.Formation.Name : null
+                })
+                .ToDictionaryAsync(e => e.EmployeeID, StringComparer.OrdinalIgnoreCase);
+
+            var list = new List<HonorCardVm>(rawEntries.Count);
+            foreach (var entry in rawEntries)
+            {
+                if (!employees.TryGetValue(entry.EmployeeId, out var emp))
+                {
+                    continue;
+                }
+
+                list.Add(new HonorCardVm(
+                    entry.Id,
+                    emp.EmployeeID,
+                    emp.Name,
+                    emp.JobTitleName,
+                    emp.FormationName,
+                    string.IsNullOrWhiteSpace(entry.HonorTitle) ? "التميز الوظيفي" : entry.HonorTitle,
+                    entry.PeriodLabel,
+                    entry.Citation,
+                    entry.IsFeatured));
+            }
+
+            Entries = list;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Failed to load Honor Board.");
+            loadFailed = true;
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void OpenSpotlight(HonorCardVm item) => spotlightItem = item;
+    private void CloseSpotlight() => spotlightItem = null;
+
+    private void HandleCardKeyDown(KeyboardEventArgs e, HonorCardVm item)
+    {
+        if (e.Key is "Enter" or " ")
+        {
+            OpenSpotlight(item);
+        }
+    }
+
+    private async Task OpenAddDialogAsync()
+    {
+        selectedCandidate = null;
+        employeeSearchTerm = string.Empty;
+        newHonorTitle = "التميز الوظيفي";
+        newPeriodLabel = DateTime.Now.Year.ToString();
+        newCitation = null;
+        newIsFeatured = Entries.Count == 0;
+        showAddModal = true;
+        await SearchCandidatesAsync(string.Empty);
+    }
+
+    private void CloseAddDialog() => showAddModal = false;
+
+    private async Task OnEmployeeSearchInputAsync(ChangeEventArgs e)
+    {
+        employeeSearchTerm = e.Value?.ToString() ?? string.Empty;
+        await SearchCandidatesAsync(employeeSearchTerm);
+    }
+
+    private async Task SearchCandidatesAsync(string term)
+    {
+        try
+        {
+            using var scope = ScopeFactory.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+
+            var q = db.Employees.AsNoTracking().Where(e => !e.IsArchived);
+            if (!string.IsNullOrWhiteSpace(term))
+            {
+                var t = term.Trim();
+                q = q.Where(e => e.Name.Contains(t) || e.EmployeeID.Contains(t));
+            }
+
+            candidateResults = await q
+                .OrderBy(e => e.Name)
+                .Take(12)
+                .Select(e => new EmployeeCandidate(
+                    e.EmployeeID,
+                    e.Name,
+                    e.Formation != null ? e.Formation.Name : null))
+                .ToListAsync();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Failed to search candidates for Honor Board.");
+            candidateResults = [];
+        }
+    }
+
+    private async Task SaveEntryAsync()
+    {
+        if (selectedCandidate is null || isSaving) return;
+
+        isSaving = true;
+        try
+        {
+            await HonorBoardService.AddOrUpdateAsync(new HonorBoardEntry
+            {
+                EmployeeId = selectedCandidate.EmployeeId,
+                HonorTitle = string.IsNullOrWhiteSpace(newHonorTitle) ? "التميز الوظيفي" : newHonorTitle.Trim(),
+                PeriodLabel = newPeriodLabel?.Trim() ?? string.Empty,
+                Citation = string.IsNullOrWhiteSpace(newCitation) ? null : newCitation.Trim(),
+                IsFeatured = newIsFeatured,
+                CreatedBy = currentUserName
+            });
+
+            showAddModal = false;
+            Toast.Success(L("تمت إضافة الموظف إلى لوحة الشرف بنجاح.", "کارمەند بە سەرکەوتوویی زیادکرا بۆ تەختەی شانازی."));
+            await LoadDataAsync();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Failed to save Honor Board entry.");
+            Toast.Danger(L("تعذّر حفظ التكريم.", "پاشەکەوتکردن سەرنەکەوت."));
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+
+    private async Task ToggleFeaturedAsync(string id)
+    {
+        if (!canManage) return;
+        await HonorBoardService.ToggleFeaturedAsync(id);
+        await LoadDataAsync();
+    }
+
+    private async Task RemoveEntryAsync(string id)
+    {
+        if (!canManage) return;
+        await HonorBoardService.RemoveAsync(id);
+        Toast.Success(L("تمت إزالة السجل من لوحة الشرف.", "تۆمارەکە لە تەختەی شانازی لابرا."));
+        await LoadDataAsync();
+    }
+
+    private void MarkPhotoMissing(string employeeId) => failedPhotoIds.Add(employeeId);
+
+    private static string GetInitials(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return "؟";
+        var parts = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 1) return parts[0][..Math.Min(1, parts[0].Length)];
+        return $"{parts[0][0]}{parts[^1][0]}";
+    }
+
+    private void HandleLanguageChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Lang.OnLanguageChanged -= HandleLanguageChanged;
+    }
+}

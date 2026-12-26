@@ -29,6 +29,10 @@
                     <Icon Name="chat-bubble-left-right" Size="sm" />
                     <span class="hr-truncate">@Lang.T("nav.feedback", "مشاركاتي")</span>
                 </NavLink>
+                <NavLink class="hr-nav-item" href="systems" Match="NavLinkMatch.Prefix" title="@Lang.T("nav.systems.hint", "الوصول إلى الأنظمة والتطبيقات المتصلة المصرح باستخدامها")" @onclick="OnNavigate">
+                    <Icon Name="squares-2x2" Size="sm" />
+                    <span class="hr-truncate">@Lang.T("nav.systems", "الأنظمة")</span>
+                </NavLink>
             </div>
 
             @if (isStaff)

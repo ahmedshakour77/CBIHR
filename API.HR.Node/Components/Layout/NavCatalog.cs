@@ -62,7 +62,7 @@ public sealed record NavEntry(
         }
 
         // التبويبات العامة بدون صلاحيات محددة
-        if (Href is "portal" or "my-feedback")
+        if (Href is "portal" or "my-feedback" or "honor-board" or "systems")
         {
             return true;
         }
@@ -237,6 +237,12 @@ public static class NavCatalog
             ViewPermission: Permissions.SeniorGradesView,
             EditPermission: Permissions.SeniorGradesEdit),
 
+        new NavEntry("grade-distribution", "توزيع الدرجات", "users", "جسم من 14 درجة، عرضه عند كل درجة حسب عدد موظفيها",
+            LabelKu: "دابەشبوونی پلەکان", HintKu: "نەخشەی 2D بۆ دابەشبوونی پلە وەزیفییەکان بەپێی ژمارەی کارمەندان",
+            Roles: new[] { "Admin", "HRManager", "FormationManager", "Supervisor" },
+            ViewPermission: Permissions.JobTitlesView,
+            EditPermission: Permissions.JobTitlesEdit),
+
         new NavEntry("org-hierarchy", "الهيكلية الإدارية", "rectangle-stack", "مخطط التشكيلات ومسارات التبعية لرأس الهرم",
             LabelKu: "پێکهاتەی کارگێڕی", HintKu: "هێڵکاریی پێکهاتە و بەستراوەیی تا لووتکە",
             Roles: new[] { "Admin", "HRManager", "FormationManager" },
@@ -350,7 +356,13 @@ public static class NavCatalog
             LabelKu: "پڕۆفایلی من", HintKu: "پیشاندانی پڕۆفایلی کەسی و پیشەیی"),
 
         new NavEntry("my-feedback", "مشاركاتي", "chat-bubble-left-right", "متابعة مشاركاتي، مقترحاتي، واستفساراتي وشكاوى",
-            LabelKu: "بەشدارییەکانم", HintKu: "بەدواداچوونی بەشداریکردن و سکاڵا و سەرنجەکانم")
+            LabelKu: "بەشدارییەکانم", HintKu: "بەدواداچوونی بەشداریکردن و سکاڵا و سەرنجەکانم"),
+
+        new NavEntry("honor-board", "لوحة الشرف", "sparkles", "عرض الكوادر المتميزة والمكرّمة في المؤسسة",
+            LabelKu: "تەختەی شانازی", HintKu: "پیشاندانی کارمەندە نایاب و ڕێزلێنراوەکانی دامەزراوە"),
+
+        new NavEntry("systems", "الأنظمة", "squares-2x2", "الوصول إلى الأنظمة والتطبيقات المتصلة المصرح باستخدامها",
+            LabelKu: "سیستەمەکان", HintKu: "چوونە ناو سیستەم و ئەپڵیکەیشنە بەستراوەکان")
     }, TitleKu: "پڕۆفایلی کەسی");
 
     public static readonly IReadOnlyList<NavGroup> All = new[] { PersonalDossier, Insights, Records, Profiles, Structure, Reference, Governance };
